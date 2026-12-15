@@ -114,6 +114,15 @@ test('comida: o que não come some, e as porções continuam na meta', () => {
   recusa('nao_como', { alimentos:['ovo','frango','patinho','moida','tilapia','atum','iogurte','whey','minas'] }, /Sem esses alimentos/);
   recusa('novo_alimento', { nome:'Teste', grupo:'carne', kcal:100, proteina:50, gordura:30, carboidrato:10 }, /não fecham/);
 });
+test('alimentos opcionais: só entram por escolha, e as trocas fecham a meta', () => {
+  const X = N.montar(base()), opc = Object.keys(X.ALIMENTOS).filter(k => X.ALIMENTOS[k].opc); assert.ok(opc.length >= 20);
+  for (const k of Object.keys(X.ALIMENTOS)) { const [kcal, p, g, c] = X.ALIMENTOS[k].v; assert.ok(Math.abs(4*p+9*g+4*c-kcal) < Math.max(20, kcal*.2), k); assert.ok(X.GRUPOA[k], k); }
+  const semCarne = faz(op('nao_como', { alimentos:['atum','tilapia'] })).c; for (const l of Object.values(N.montar(semCarne).CARDAPIO)) for (const o of l) for (const a of o.i) assert.ok(!opc.includes(a), `${o.id} ${a}`);
+  for (const k of opc) { const g = X.GRUPOA[k]; let boas = 0; for (const r of X.REFS) for (const o of X.CARDAPIO[r]) { const sai = o.i.find(a => X.GRUPOA[a] === g); if (!sai) continue; try { const n = N.montar(faz(op('trocar_alimento', { prato:o.id, sai, entra:k })).c).CARDAPIO[r].find(z => z.id === o.id); if (n && !n.fraca) { boas++; assert.ok(n.q.treino[n.i.indexOf(k)] > 0, `${o.id} ${k}`); } } catch (e) { if (!(e instanceof A.Recusa)) throw e; } } assert.ok(boas, `${k} não serve em nenhum prato`); }
+  for (const k of Object.keys(X.ALIMENTOS)) if (X.GRUPOA[k] === 'carne' && k !== 'ovo') assert.ok(A.COMIDA.carne.includes(k), `quem não come carne veria ${k}`);
+  const fora = t => A.entender(t, base())[0]?.p.alimentos.slice().sort();
+  for (const [t, l] of [['não como porco',['lombo']],['sou alérgico, não posso comer camarão',['camarao']],['não como peixe',['atum','merluza','salmao','sardinha','tilapia']],['não gosto de manga',['manga']],['não gosto de abacaxi',['abacaxi']],['não gosto de contra-filé',['contrafile']],['não gosto de banana',['banana','nanica']],['não gosto de frango',['frango','sobrecoxa']],['não gosto de filé mignon',['mignon']]]) assert.deepEqual(fora(t), l, t);
+});
 test('cadastros entram limpos e funcionam', () => {
   const c = faz([op('novo_exercicio', { nome:'<img src=x onerror=1>Agachamento sissy', musculo:'quad', equipamento:'corpo', unidade:'corpo', de:8, ate:12, treino:'A', sai:'agacho' }), op('novo_alimento', { nome:'Skyr <b>', grupo:'leite', kcal:63, proteina:11, gordura:.2, carboidrato:4 }), op('novo_prato', { refeicao:'lanche', nome:'Skyr com banana', alimentos:['m1','banana','aveia'] })]).c, X = N.montar(c);
   assert.equal(X.TREINOS.A.tri[0].ex[0], 'm1'); assert.ok(!/[<>]/.test(X.EX.m1.n + X.ALIMENTOS.m1.n)); assert.ok(X.CARDAPIO.lanche.some(o => o.n === 'Skyr com banana'));

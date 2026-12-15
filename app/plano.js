@@ -156,7 +156,7 @@ function montarComida(c) {
       let mudou = !!o.meu, it = o.i.map((a, k) => [a, ...(o.f ? o.f[k] : lim(a))]);
       it = it.flatMap(x => {
         const t = c.itens[o.id]?.[x[0]]; let a = t && A[t] && !c.fora.includes(t) ? t : x[0];
-        if (c.fora.includes(a)) a = Object.keys(A).filter(b => gr[b] === gr[a] && !c.fora.includes(b) && !o.i.includes(b)).sort((p, z) => longe(A[a], A[p]) - longe(A[a], A[z]))[0] || null;
+        if (c.fora.includes(a)) a = Object.keys(A).filter(b => gr[b] === gr[a] && !A[b].opc && !c.fora.includes(b) && !o.i.includes(b)).sort((p, z) => longe(A[a], A[p]) - longe(A[a], A[z]))[0] || null;
         if (a === x[0]) return [x]; mudou = true; return a ? [[a, ...lim(a)]] : [];
       }).filter((x, k, l) => l.findIndex(y => y[0] === x[0]) === k);
       if (!it.length) return null;
@@ -175,7 +175,7 @@ function montarComida(c) {
 }
 // Quanto dois alimentos diferem na proporção de proteína e carboidrato por caloria.
 const longe = (a, b) => [1,3].reduce((s, j) => s + Math.abs(a.v[j]/(a.v[0] || 1) - b.v[j]/(b.v[0] || 1)), 0);
-const nomePrato = (i, A, gr) => { const p = ['carne','po','leite','carbo','pao','cereal','grao','fruta'], l = [...i].sort((a, b) => p.indexOf(gr[a]) - p.indexOf(gr[b])).filter(a => p.includes(gr[a])).slice(0, 3).map(a => A[a].n.replace(/^Peito de /,'').replace(/ (cozid[oa]|grelhad[oa]|em lata, escorrido|\(acém\).*|carioca cozido|branco cozido|inglesa cozida|de milho cozido|em flocos|inteiro)$/,'').toLowerCase()); const s = juntar(l); return s[0].toUpperCase() + s.slice(1); };
+const nomePrato = (i, A, gr) => { const p = ['carne','po','leite','carbo','pao','cereal','grao','fruta'], l = [...i].sort((a, b) => p.indexOf(gr[a]) - p.indexOf(gr[b])).filter(a => p.includes(gr[a])).slice(0, 3).map(a => A[a].n.replace(/^Peito de /,'').replace(/ ((cozid|grelhad|assad)[oa](, sem (pele|gordura))?|em lata, escorrido|\(acém\).*|carioca cozido|branco cozido|inglesa cozida|de milho cozido|em flocos|inteiro)$/,'').toLowerCase()); const s = juntar(l); return s[0].toUpperCase() + s.slice(1); };
 
 function montarSup(c) {
   return [...T.SUPLEMENTOS.filter(x => !c.sup.fora.includes(x.id)), ...Object.entries(c.sup.meus).map(([id, x]) => ({ id, n:x.n, q:x.q || 'Conforme o rótulo', v:'Incluído por você', d:'Confira no rótulo a dose e se há cafeína somada à do shot e do café.' }))];

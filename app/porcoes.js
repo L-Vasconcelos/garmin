@@ -21,14 +21,23 @@ export const GRUPOS = {
 };
 export const GRUPO = { arroz:'carbo', macarrao:'carbo', batata:'carbo', bdoce:'carbo', mandioca:'carbo', feijao:'grao', feijaop:'grao', lentilha:'grao', tangerina:'fruta', pao:'pao', paoint:'pao', goma:'pao', cuscuz:'pao', aveia:'cereal',
   ovo:'carne', frango:'carne', patinho:'carne', moida:'carne', tilapia:'carne', atum:'carne', whey:'po', iogurte:'leite', minas:'leite', banana:'fruta', mamao:'fruta', laranja:'fruta', maca:'fruta',
-  amendoim:'gordura', castanha:'gordura', azeite:'gordura', salada:'verde', legumes:'verde' };
+  amendoim:'gordura', castanha:'gordura', azeite:'gordura', salada:'verde', legumes:'verde',
+  alcatra:'carne', contrafile:'carne', mignon:'carne', coxaomole:'carne', musculo:'carne', sobrecoxa:'carne', lombo:'carne', salmao:'carne', sardinha:'carne', merluza:'carne', camarao:'carne',
+  nanica:'fruta', abacaxi:'fruta', manga:'fruta', morango:'fruta', melancia:'fruta', melao:'fruta', uva:'fruta', pera:'fruta', goiaba:'fruta', kiwi:'fruta', abacate:'gordura' };
 // Limites próprios de alguns alimentos, quando entram no lugar de outro.
-export const LIMITE = { ovo:[50,100,200], pao:[25,25,150], paoint:[25,25,150], goma:[10,30,140], cuscuz:[20,60,360], atum:[10,50,170], castanha:[4,4,16], azeite:[4,0,24], amendoim:[5,0,35], iogurte:[170,170,170], minas:[15,15,60], banana:[35,35,140], mamao:[75,75,225], laranja:[90,90,180], maca:[65,65,130], salada:[100,100,100], legumes:[80,80,150] };
+export const LIMITE = { ovo:[50,100,200], pao:[25,25,150], paoint:[25,25,150], goma:[10,30,140], cuscuz:[20,60,360], atum:[10,50,170], castanha:[4,4,16], azeite:[4,0,24], amendoim:[5,0,35], iogurte:[170,170,170], minas:[15,15,60], banana:[35,35,140], mamao:[75,75,225], laranja:[90,90,180], maca:[65,65,130], salada:[100,100,100], legumes:[80,80,150],
+  nanica:[45,45,180], abacaxi:[75,75,300], manga:[50,50,200], morango:[12,96,240], melancia:[100,100,400], melao:[90,90,360], uva:[8,80,240], pera:[65,65,195], goiaba:[85,85,170], kiwi:[75,75,225], abacate:[15,15,120] };
 
 export const soma = (ids, q, A) => ids.reduce((s, a, k) => A[a].v.map((x, j) => s[j] + x*q[k]/100), [0,0,0,0]);
 
 // itens: [alimento, passo, mínimo, máximo] · alvo: [proteína, gordura, carboidrato] em gramas
+// Guarda as contas já feitas: ao procurar trocas, só o prato que mudou é calculado de novo.
+const feitas = new Map();
 export function ajustar(itens, alvo, A) {
+  const k = JSON.stringify([itens, alvo, itens.map(i => A[i[0]].v)]); if (!feitas.has(k)) { if (feitas.size > 3000) feitas.clear(); feitas.set(k, calcular(itens, alvo, A)); }
+  return feitas.get(k).slice();
+}
+function calcular(itens, alvo, A) {
   const [P, G, C] = alvo, K = 4*P + 9*G + 4*C, V = itens.map(i => A[i[0]].v.map(x => x/100)), N = itens.length;
   const custo = s => 3*((s[0]-K)/K)**2 + 2*((s[1]-P)/P)**2 + .35*((s[2]-G)/G)**2 + .6*((s[3]-C)/C)**2;
   let melhor = null, menor = Infinity; const vistos = new Set();

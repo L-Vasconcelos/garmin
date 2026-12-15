@@ -1,8 +1,23 @@
 # Pendências
 
-Estado em 15/12/2026: versão `raia-2` publicada, 32 testes passando. Nada começado e deixado pela metade.
+Estado em 15/12/2026: versão `raia-3` publicada (22 alimentos novos para troca), 33 testes passando. Nada começado e deixado pela metade.
 
-## 1. Relógio e dados: não depender só da Apple
+## 1. Testar no aparelho
+- [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
+- [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
+- [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
+- [ ] Ligar o assistente com uma chave válida e fazer alguns pedidos reais. Até agora só a recusa de chave errada foi testada na API; o resto, com respostas simuladas.
+- [ ] Testar em Android, se o app não for ficar só no iPhone.
+
+## 2. Confirmar
+- [ ] Data e distância da prova (o app assume 10 km em 28/02/2027).
+- [ ] O que grava cada treino: corrida e musculação saem do mesmo aparelho?
+
+## 3. Melhoria futura: dados da Garmin
+Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integração espera. Integrando pelo aplicativo, o modelo do relógio não importa.
+
+Sem conexão com o Strava: a política da API limita a guarda dos dados a 7 dias e proíbe uso com IA (https://www.strava.com/legal/api_policy), e criar a conexão exige assinatura paga.
+
 Hoje o app recebe dados do Atalhos do iPhone e do arquivo do app Saúde (`app/saude.js`). Falta a Garmin.
 
 - [ ] **Arquivo da Garmin.** Ler `.fit`, `.tcx` e `.gpx` de uma atividade e o `.csv` da lista de atividades. É o caminho que funciona em qualquer celular, sem chave. Começar por aqui.
@@ -12,19 +27,3 @@ Hoje o app recebe dados do Atalhos do iPhone e do arquivo do app Saúde (`app/sa
 - [ ] **Tela única "Trazer treinos"** no lugar de "Trazer do iPhone", com as origens Garmin, Apple e arquivo, e textos que não falem só de iPhone.
 - [ ] **Duplicados entre origens.** Hoje vale uma corrida por dia, a mais longa. Comparar por horário de início e permitir duas no mesmo dia.
 - [ ] **Enviar o treino para o relógio.** Não aparece no acesso pessoal da Garmin, só no de empresas. Alternativa a estudar: gerar o treino de tiros em arquivo `.fit`.
-
-## 2. Testar no aparelho
-- [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
-- [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
-- [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
-- [ ] Ligar o assistente com uma chave válida e fazer alguns pedidos reais. Até agora só a recusa de chave errada foi testada na API; o resto, com respostas simuladas.
-- [ ] Testar em Android, se o app não for ficar só no iPhone.
-
-## 3. Confirmar
-- [ ] Data e distância da prova (o app assume 10 km em 28/02/2027).
-- [ ] Modelo do relógio Garmin, e se também há Apple Watch.
-- [ ] O que grava cada treino: corrida e musculação saem do mesmo aparelho?
-
-## 4. Melhorias menores
-- [ ] Mais alimentos prontos para troca. Hoje faltam frutas e cortes de carne; dá para cadastrar pelo rótulo.
-- [ ] Atualizar as ações do GitHub, que avisam sobre o Node 20 antigo. A publicação funciona.

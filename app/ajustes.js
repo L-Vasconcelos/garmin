@@ -209,7 +209,10 @@ const APELIDO = [[/leg( press)?|legpress/, 'leg'],[/agachamento|agachar/, 'agach
 const exercicio = (t, X, prefere) => achar(t, X.EX, prefere) || APELIDO.find(([r]) => r.test(plano(t)))?.[1] || null;
 const DIA = [['domingo',0],['segunda',1],['terca',2],['quarta',3],['quinta',4],['sexta',5],['sabado',6]];
 const dias = t => DIA.map(([n, d]) => [t.indexOf(n), d]).filter(x => x[0] >= 0).sort((a, b) => a[0]-b[0]).map(x => x[1]);
-const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:['tilapia','atum'], 'carne vermelha':['patinho','moida'], carne:['patinho','moida','frango','tilapia','atum'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'] };
+// A primeira chave encontrada no texto vale, então os nomes mais específicos vêm antes.
+const BOI = ['patinho','moida','alcatra','contrafile','mignon','coxaomole','musculo'], PEIXE = ['tilapia','atum','salmao','sardinha','merluza'];
+export const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:PEIXE, 'frutos do mar':['camarao'], 'contra file':['contrafile'], sobrecoxa:['sobrecoxa'], 'peito de frango':['frango'], frango:['frango','sobrecoxa'], porco:['lombo'], suin:['lombo'],
+  'carne moida':['moida'], 'carne vermelha':[...BOI, 'lombo'], carne:[...BOI, 'lombo', 'frango', 'sobrecoxa', ...PEIXE, 'camarao'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'] };
 export function entender(texto, c, pesos = []) {
   const t = plano(texto), X = P.montar(c), r = []; let m;
   const usados = LETRAS.flatMap(k => X.TREINOS[k].tri.flatMap(x => x.ex)), no = k => LETRAS.find(L => onde(X.TREINOS, L, k)), letra = /treino ([abcd])\b/.exec(t)?.[1]?.toUpperCase();
