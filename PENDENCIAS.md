@@ -10,7 +10,7 @@ Estado em 15/12/2026: versão `raia-4` publicada (plano de corrida se ajusta à 
 - [ ] Testar em Android, se o app não for ficar só no iPhone.
 
 ## 2. Confirmar
-- [ ] Distância da prova (o app assume 10 km). A data foi confirmada: 30/01/2027.
+- [x] Prova: 10 km em 30/01/2027. O app já usa esses valores.
 - [ ] O que grava cada treino: corrida e musculação saem do mesmo aparelho?
 
 ## 3. Melhoria futura: dados da Garmin
