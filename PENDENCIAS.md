@@ -2,6 +2,16 @@
 
 Estado em 15/12/2026: versão `raia-4` publicada (plano de corrida se ajusta à data da prova), 34 testes passando. Nada começado e deixado pela metade.
 
+## Próxima etapa: tela de perfil
+Decidido em 15/12/2026, para fazer em uma sessão nova. Hoje a dieta parte de calorias e proteína fixas (`METAS`, gerado por `ferramentas/gerar-dieta.mjs`), pensadas para uma pessoa só. Quem for diferente precisa acertar tudo à mão em Ajustar > Comida.
+
+- [ ] Perfil com peso, altura, idade e sexo, preenchido na primeira abertura e editável depois em Evolução > Ajustar plano.
+- [ ] Calorias e proteína calculadas a partir do perfil, para os tipos de dia (descanso, treino e longo) e para as dietas Apertada e Mediana.
+- [ ] Quem já usa o app não perde nada nem vê a dieta mudar sem conferir antes.
+- [ ] Dados do perfil só no aparelho e na cópia de segurança da pessoa. Nunca no repositório, que é público.
+
+A definir antes de programar: a fórmula do gasto e a fonte; como o ajuste de calorias e a correção pela balança (`calibrar`) convivem com o perfil; se o peso registrado atualiza a conta sozinho; o que fazer com menores de 18, gestantes e valores fora do comum; e o que mostrar a quem pular o preenchimento.
+
 ## 1. Testar no aparelho
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
 - [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
