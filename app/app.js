@@ -1,20 +1,21 @@
 // Navegação, sessão de treino e ações dos botões.
-import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, aplicar, arrumar, montar, opcoesTroca, encaixar } from './plano.js';
+import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, SEMCONTA, aplicar, arrumar, montar, opcoesTroca, encaixar } from './plano.js';
 import * as R from './regras.js';
-import { telaAjustar, telaIphone, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
+import { propor, Recusa } from './ajustes.js';
+import { telaAjustar, telaIphone, telaPerfil, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
 import { M, VAZIO, migrar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, avisar, folha, fechar, porMarca, grafico,
   telaHoje, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao } from './telas.js';
 
-const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao, ajustar:telaAjustar, iphone:telaIphone };
+const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil };
 const PARTE = { treino:'treino', corrida:'corrida', comida:'comida', rotina:'hoje' };
 const CORES = { pista:'#B5361C', grama:'#2B663B', agua:'#1D4C97' };
 
 function desenhar(topo) {
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
-  const foco = ui.aba === 'sessao', tela = $('#tela'), aba = foco ? 'treino' : ui.aba === 'ajustar' ? PARTE[ui.parte] : ui.aba === 'iphone' ? 'corrida' : ui.aba;
+  const entrada = ui.aba === 'perfil', foco = ui.aba === 'sessao' || entrada, tela = $('#tela'), aba = entrada ? 'comida' : foco ? 'treino' : ui.aba === 'ajustar' ? PARTE[ui.parte] : ui.aba === 'iphone' ? 'corrida' : ui.aba;
   const at = document.activeElement?.closest?.('#tela [data-a], #abas [data-a]'), volta = at && [at.dataset.a, at.dataset.v || ''];
   document.body.classList.toggle('foco', foco);
-  const campo = foco && S.sessao.desc ? 'grama' : ABAS[aba][1];
+  const campo = ui.aba === 'sessao' && S.sessao.desc ? 'grama' : ABAS[aba][1];
   document.body.dataset.campo = campo; $('meta[name=theme-color]').content = CORES[campo];
   tela.classList.toggle('papel', aba === 'evolucao');
   tela.innerHTML = TELAS[ui.aba]?.() ?? telaSessao();
@@ -125,8 +126,8 @@ const acoes = {
   vertreino:v => { ui.treino = v; ir('treino', ui.aba !== 'treino'); },
   ref:v => alternar('ref', v), sup:v => alternar('sup', v),
   supl:() => { const r = doDia(ui.dia), l = SUPLEMENTOS.filter(x => x.id !== 'arginina').map(x => x.id), on = !l.every(x => r.sup[x]); l.forEach(x => { r.sup[x] = on; }); salvar(); desenhar(); },
-  plano:v => { if (v !== C.plano) ajustar({ ...structuredClone(C), plano:v }, `Dieta ${v}`); desenhar(); },
-  opcoes:v => folha(`<h2>${REF[v]}</h2><div>${CARDAPIO[v].map(o => { const p = R.refeicao(v, o.id, perfil(ui.dia)); return `<button class="op" data-a="escolher" data-v="${v}:${o.id}"><b>${o.n}</b><small>${R.num(p.kcal,0)} kcal, ${R.num(p.p,0)} g de proteína. ${p.itens.slice(0,3).map(x => x.n).join(', ')}</small></button>`; }).join('')}</div>`),
+  plano:v => { try { if (v !== C.plano) ajustar(propor(C, [{ op:'dieta', p:{ plano:v } }], hoje()).c, `Dieta ${v}`); desenhar(); } catch (e) { if (!(e instanceof Recusa)) throw e; avisar(e.message); } },
+  opcoes:v => folha(`<h2>${REF[v]}</h2><div>${CARDAPIO[v].map(o => { const p = R.refeicao(v, o.id, perfil(ui.dia)); return `<button class="op" data-a="escolher" data-v="${v}:${o.id}"><b>${o.n}</b><small>${SEMCONTA ? '' : `${R.num(p.kcal,0)} kcal, ${R.num(p.p,0)} g de proteína. `}${p.itens.slice(0,3).map(x => x.n).join(', ')}</small></button>`; }).join('')}</div>`),
   escolher:v => { const [r, o] = v.split(':'); doDia(ui.dia).opc[r] = o; M.S.opc[r] = o; salvar(); fechar(); desenhar(); },
   ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${E.r.join(' a ')} ${E.u==='s' ? 'segundos' : 'repetições'}.</strong> ${E.p ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : ''}</p>${M.S.sessao && ui.aba === 'sessao' ? '' : `<div class="dupla">${onde(v) ? `<button class="bt esc" data-a="trocarplano" data-v="${onde(v)}:${v}">Trocar no plano</button>` : ''}<button class="bt vaz" data-a="faixa" data-v="${v}">Mudar repetições</button></div>`}<a class="lk" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
   comecar:v => comecar(v),
@@ -191,7 +192,7 @@ document.addEventListener('submit', e => {
   }
 });
 // O aviso comum fica atrás da folha aberta, então o erro do formulário aparece dentro dela.
-function erroFolha(t) { let p = $('#folha .erro'); if (!p) { p = document.createElement('p'); p.className = 'erro'; p.setAttribute('role', 'alert'); $('#folha form').prepend(p); } p.textContent = t; }
+function erroFolha(t) { const f = $('#folha').open ? $('#folha form') : $('#tela form'); let p = $('.erro', f); if (!p) { p = document.createElement('p'); p.className = 'erro'; p.setAttribute('role', 'alert'); f.prepend(p); } p.textContent = t; p.scrollIntoView({ block:'nearest' }); }
 
 let diaAtual = hoje();
 document.addEventListener('visibilitychange', () => {

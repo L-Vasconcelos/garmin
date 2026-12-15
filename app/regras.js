@@ -81,9 +81,17 @@ export function tendencia(pesos, hoje) {
 }
 export function conselho(plano, t) {
   if (t === null) return null;
-  const [a, b] = PLANOS[plano].perda, perda = -t;
+  const { perda:[a, b], mantem } = PLANOS[plano], perda = -t;
+  if (mantem) return perda < a ? { tipo:'lento', txt:'A ideia agora é manter o peso, e ele está subindo.' } : perda > b ? { tipo:'rapido', txt:'A ideia agora é manter o peso, e ele está caindo.' } : { tipo:'ok', txt:'O peso está estável, como esperado. Não mexa em nada.' };
   if (perda < a) return { tipo:'lento', txt:'O peso está caindo menos que o esperado.' };
   if (perda > b) return { tipo:'rapido', txt:'O peso está caindo rápido demais, e isso ameaça músculo e corrida.' };
   return { tipo:'ok', txt:'O peso está caindo dentro do esperado. Não mexa em nada.' };
+}
+// Pesagens que valem para avaliar a dieta atual: depois de mudar o perfil, as antigas são de outra dieta.
+export const desdePerfil = (pesos, perfil) => perfil?.d ? pesos.filter(p => p.d >= perfil.d) : pesos;
+// Média da semana, quando ela já está 3 kg ou mais longe do peso do perfil. Pede pelo menos 2 pesagens nos últimos 7 dias.
+export function pesoMudou(pesos, perfil, hoje) {
+  if (!perfil) return null; const l = desdePerfil(pesos, perfil).filter(p => { const k = diff(p.d, hoje); return k >= 0 && k < 7; }); if (l.length < 2) return null;
+  const m = Math.round(l.reduce((s, p) => s + p.kg, 0)/l.length*10)/10; return Math.abs(m - perfil.kg) >= 3 ? m : null;
 }
 export const mediaMovel = (pesos, n = 7) => pesos.map(p => { const j = pesos.filter(q => { const k = diff(q.d, p.d); return k >= 0 && k < n; }); return { d:p.d, kg:j.reduce((s,q) => s+q.kg, 0)/j.length }; });

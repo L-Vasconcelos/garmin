@@ -27,6 +27,7 @@ Como trabalhar:
 - Mantenha nas listas completas (poupar, nao_como) o que já estava marcado, a menos que a pessoa peça para tirar.
 - Em uma trinca, os três exercícios devem trabalhar músculos diferentes. Tiros e longão não devem cair em dias seguidos nem no dia do treino de perna pesado.
 - Dor: use poupar. Dor forte, inchaço, dor no peito, tontura ou falta de ar: diga para parar e procurar atendimento, sem propor treino.
+- Se o contexto disser que a dieta está sem conta, não fale de calorias, gramas, cortes nem suplementos: sugira um nutricionista.
 - Não passe de 400 kcal de corte além da dieta, não indique remédios nem hormônios e não faça diagnóstico.
 
 Responda em português do Brasil, em até três frases simples, sem listas, sem markdown e sem emojis.`;
@@ -40,7 +41,7 @@ export function contexto(c, extra = {}) {
     `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
     `Prova: ${c.km} km em ${c.prova}. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,
     `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Plano de corrida de ${X.SEMANAS.length} semanas, km por semana: ${X.SEMANAS.map(P.kmSemana).join(', ')}`,
-    `Dieta: ${c.plano}, ajuste ${c.kcal} kcal, metas ${Object.entries(X.METAS).map(([k, m]) => `${k} ${m.kcal} kcal ${m.p} g prot`).join('; ')}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,
+    P.semConta(c.perfil) ? `Dieta: sem conta de calorias nem gramas para esta pessoa. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}` : `Dieta: ${c.plano}, perfil ${c.perfil ? 'preenchido' : 'não preenchido, metas de exemplo'}, ajuste ${c.kcal} kcal, metas ${Object.entries(X.METAS).map(([k, m]) => `${k} ${m.kcal} kcal ${m.p} g prot`).join('; ')}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,
     `Horários: ${Object.entries(c.horas).map(([k, v]) => `${k} ${hora(v)}`).join(', ')}`,
     `Pratos: ${X.REFS.map(r => `${r}: ${X.CARDAPIO[r].map(o => `${o.id}=${o.n} (${o.i.join(',')})`).join('; ')}`).join(' || ')}`,
     `Exercícios: ${Object.entries(X.EX).map(([k, e]) => `${k}=${e.n}/${e.m}/${e.q}`).join('; ')}`, `Alimentos: ${ids(Object.entries(X.ALIMENTOS))}`, `Suplementos: ${X.SUPLEMENTOS.map(s => `${s.id}=${s.n}`).join('; ')}`,
@@ -71,7 +72,9 @@ export async function perguntar(texto, c0, extra, conversa = [], criar = null) {
       if (!usos.length) return { texto:r.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim(), c, ops, conversa:ms };
       ms.push({ role:'user', content:usos.map(u => {
         const erro = validar(u.name, u.input); if (erro) return { type:'tool_result', tool_use_id:u.id, is_error:true, content:erro };
-        try { const n = structuredClone(c); OPS[u.name].f(n, u.input, extra.hoje); const d = P.arrumar(n), m = comparar(c, d), a = avisos(d, c, extra.hoje); c = d; if (m.length) ops.push({ op:u.name, p:u.input });
+        try { const n = structuredClone(c); OPS[u.name].f(n, u.input, extra.hoje); const d = P.arrumar(n), tudo = comparar(c, d), a = avisos(d, c, extra.hoje); c = d;
+          // Peso, altura e idade guardados no perfil não vão para a API.
+          const m = tudo.map(x => x.onde === 'Seus dados' ? { ...x, de:'antes', para:'atualizados' } : x); if (m.length) ops.push({ op:u.name, p:u.input });
           return { type:'tool_result', tool_use_id:u.id, content:(m.length ? 'Proposta montada: ' + m.slice(0,30).map(x => `${x.onde}: ${x.de} -> ${x.para}`).join('; ') : 'Nada mudou: o plano já está assim.') + (a.length ? ` Avisos: ${a.join(' ')}` : '') }; }
         catch (e) { return { type:'tool_result', tool_use_id:u.id, is_error:true, content:e instanceof Recusa ? e.message : 'Não consegui aplicar com esses parâmetros.' }; }
       }) });

@@ -2,6 +2,7 @@
 // antes e depois, então nada muda sem aparecer na prévia. Botões, texto livre e assistente usam todos este arquivo.
 import * as P from './plano.js';
 import { GRUPOS } from './porcoes.js';
+import { FAIXA, foraDaFaixa, semConta, semCorte, imc, faixaProt } from './perfil.js';
 const { MUSCULOS, FOCOS, PARTE_CORPO, EQUIP, DIAS, PROVAS, juntar, limpo } = P;
 
 export class Recusa extends Error {}
@@ -10,6 +11,11 @@ const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDig
 export const relogio = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60, d = n => String(n).padStart(2,'0'); return h ? `${h}h${d(m)}min` : `${m}min${x ? d(x)+'s' : ''}`; };
 export const hora = m => `${Math.floor(m/60)}h${m%60 ? String(m%60).padStart(2,'0') : ''}`;
 const sem = n => n === 1 ? '1 semana' : `${n} semanas`;
+// Menores de 18, gestantes e quem amamenta: o app mostra os pratos, mas não faz conta de calorias nem de gramas.
+export const SEM_CONTA = 'Antes dos 18 anos, na gravidez e na amamentação, o corpo precisa de energia extra, e esta conta não serve. Os pratos ficam como ideia, sem gramas nem calorias. Monte a dieta com um nutricionista e confirme os treinos com seu médico.';
+const comConta = c => { if (semConta(c.perfil)) nao(SEM_CONTA); };
+export const perfilTexto = p => p ? `${num(p.kg)} kg, ${num(p.cm/100, 2)} m, ${p.idade} anos, ${p.sexo === 'f' ? 'feminino' : 'masculino'}${p.gestante ? ', grávida ou amamentando' : ''}` : 'sem perfil';
+const diasLeves = (c, X) => Math.min(...(c.plano === 'ideal' ? ['descanso','treino','longo'] : [c.plano]).map(k => X.METAS[k].kcal));
 const diaLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const ritmo = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const proximo = o => 'm' + (1 + Math.max(0, ...Object.keys(o).map(k => +k.slice(1) || 0)));
@@ -91,9 +97,23 @@ export const OPS = {
     if (cinco && dez && dez < cinco*2) nao('O ritmo dos 10 km não pode ser mais rápido que o dos 5 km. Atualize os dois tempos.'); c.marca = {}; if (cinco) c.marca[5] = cinco; if (dez) c.marca[10] = dez;
   } },
   volume_corrida: { d:'Volume da corrida leve e do longão, em % do plano, de 60 a 120. Os tiros não mudam.', p:{ porcento:'número' }, f(c, { porcento }) { const v = +porcento; if (!(v >= 60 && v <= 120)) nao('O volume vai de 60% a 120% do plano.'); c.volume = Math.round(v); } },
-  dieta: { d:'Qual dieta seguir.', p:{ plano:['ideal','apertada','mediana'] }, f(c, { plano }) { P.PLANOS[plano] ? c.plano = plano : nao('Escolha a dieta.'); } },
-  calorias: { d:'Soma ou tira calorias por dia em relação à dieta original, de -400 a 600. É o valor total, não um acréscimo ao ajuste atual.', p:{ delta:'número' }, f(c, { delta }) { const k = Math.round(+delta/10)*10; if (!(k >= -400 && k <= 600)) nao('O ajuste vai de 400 kcal a menos até 600 a mais.'); c.kcal = k; const m = P.montar(c).METAS, b = Math.min(...(c.plano === 'ideal' ? ['descanso'] : [c.plano]).map(x => m[x].kcal)); if (b < 1700) nao(`Isso deixaria o dia com ${num(b,0)} kcal. Abaixo de 1.700 você perde músculo e corrida, então não aplico.`); } },
-  proteina: { d:'Gramas de proteína por dia, de 110 a 220. As calorias não mudam. 0 volta ao padrão.', p:{ gramas:'número' }, f(c, { gramas }) { const g = Math.round(+gramas); if (!g) c.prot = null; else if (g < 110 || g > 220) nao('Use de 110 a 220 g de proteína.'); else c.prot = g; } },
+  perfil: { d:'Dados de quem usa o app, para calcular calorias e proteína. Só os informados mudam; no primeiro preenchimento, peso, altura, idade e sexo são obrigatórios. Use apenas o que a pessoa disser. "apagar" remove todos os dados do perfil e volta à dieta de exemplo.', p:{ kg:'?número, peso em quilos', cm:'?número, altura em centímetros', idade:'?número de anos', sexo:['f','m','?'], gestante:'?verdadeiro se está grávida ou amamentando', apagar:'?verdadeiro para apagar' }, f(c, x, hoje = diaLocal()) {
+    const antes = c.perfil; if (x.apagar) { c.perfil = null; c.kcal = 0; c.prot = null; return; }
+    const tem = v => v !== undefined && v !== null && v !== '', p = { ...(antes || {}) }; for (const k of ['kg','cm','idade']) if (tem(x[k])) p[k] = Number(x[k]); if (tem(x.sexo)) p.sexo = x.sexo; if (tem(x.gestante)) p.gestante = !!x.gestante;
+    if (p.cm > 1 && p.cm < 2.5) p.cm = Math.round(p.cm*100);
+    for (const [k, n] of [['kg','o peso'],['cm','a altura'],['idade','a idade']]) if (!Number.isFinite(p[k])) nao(`Preencha ${n}.`); if (!['f','m'].includes(p.sexo)) nao('Escolha o sexo. A fórmula usa esse dado.');
+    p.kg = Math.round(p.kg*10)/10; p.cm = Math.round(p.cm); p.idade = Math.floor(p.idade); p.gestante = p.sexo === 'f' && !!p.gestante;
+    if (p.kg < 20 || p.kg > 300) nao('Confira o peso: use quilos, como 70,5.'); if (p.cm < 80 || p.cm > 230) nao('Confira a altura: use centímetros, como 170.'); if (p.idade < 8 || p.idade > 110) nao('Confira a idade.');
+    const fora = !semConta(p) && foraDaFaixa(p); if (fora) nao({ idade:`A conta serve para adultos de ${FAIXA.idade.join(' a ')} anos.`, kg:`A conta serve para pesos de ${FAIXA.kg.join(' a ')} kg.`, cm:`A conta serve para alturas de ${FAIXA.cm.map(n => num(n/100, 2)).join(' a ')} m.` }[fora] + ' Fora disso ela erra demais. Confira o número ou procure um nutricionista.');
+    // O ajuste feito à mão valia para outra base. Com o perfil já em uso, ele é da própria pessoa e continua.
+    if (!antes || semConta(antes) || semConta(p)) { c.kcal = 0; c.prot = null; }
+    c.perfil = { ...p, d:antes && ['kg','cm','idade','sexo'].every(k => antes[k] === p[k]) && !!antes.gestante === p.gestante ? antes.d : hoje };
+    if (c.kcal < 0 && !semConta(p)) { const z = { ...P.arrumar(c), kcal:0 }; c.kcal = Math.min(0, Math.max(c.kcal, P.minimoKcal(z) - diasLeves(z, P.montar(z)))); }
+  } },
+  dieta: { d:'Qual dieta seguir.', p:{ plano:['ideal','apertada','mediana'] }, f(c, { plano }) { if (!P.PLANOS[plano]) nao('Escolha a dieta.'); comConta(c); if (plano === 'apertada' && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura. A dieta Apertada não serve para você agora.'); c.plano = plano; } },
+  calorias: { d:'Soma ou tira calorias por dia em relação à dieta original, de -400 a 600. É o valor total, não um acréscimo ao ajuste atual.', p:{ delta:'número' }, f(c, { delta }) { const k = Math.round(+delta/10)*10; if (!(k >= -400 && k <= 600)) nao('O ajuste vai de 400 kcal a menos até 600 a mais.'); comConta(c); if (k < 0 && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura, então não corto calorias.'); const min = P.minimoKcal(c), b = diasLeves(c, P.montar({ ...c, kcal:0 })) + k; c.kcal = k;
+    if (b < min && k < 0) nao(`Isso deixaria o dia com ${num(b,0)} kcal. ${c.perfil ? `O mínimo para o seu perfil é ${num(min,0)}` : `Abaixo de ${num(min,0)} você perde músculo e corrida`}, então não aplico.`); } },
+  proteina: { d:'Gramas de proteína por dia, de 110 a 220 ou, com perfil preenchido, de 1,6 a 2,4 g por quilo. As calorias não mudam. 0 volta ao padrão.', p:{ gramas:'número' }, f(c, { gramas }) { comConta(c); const g = Math.round(+gramas), [a, b] = c.perfil ? faixaProt(c.perfil) : [110, 220]; if (!g) c.prot = null; else if (g < a || g > b) nao(`Use de ${a} a ${b} g de proteína.`); else c.prot = g; } },
   refeicoes: { d:'Número de refeições no dia: 3 (sem lanche) ou 4.', p:{ quantas:[3,4] }, f(c, { quantas }) { c.refs = +quantas === 3 ? 3 : 4; } },
   horarios: { d:'Horários da rotina, em "HH:MM". Só os informados mudam.', p:{ cafe:'?', almoco:'?', lanche:'?', jantar:'?', treino:'?', corrida:'?', longao:'?' }, f(c, x) { let n = 0; for (const k in c.horas) if (x[k]) { const m = /^(\d{1,2}):(\d\d)$/.exec(x[k]); if (!m || m[1] > 23 || m[2] > 59) nao('Confira os horários.'); c.horas[k] = m[1]*60 + +m[2]; n++; } if (!n) nao('Informe pelo menos um horário.'); } },
   nao_como: { d:'Alimentos que não devem aparecer no cardápio. Troca por equivalentes e recalcula as porções. Lista completa; vazia libera tudo.', p:{ alimentos:'lista de ids' }, f(c, { alimentos }) {
@@ -152,14 +172,16 @@ export function comparar(a, b) {
   for (const k in A.RITMOS) add(`${A.RITMOS[k].n}, por km`, A.RITMOS[k].f.map(ritmo).join(' a '), B.RITMOS[k].f.map(ritmo).join(' a '));
   add('Plano de corrida', sem(A.SEMANAS.length), sem(B.SEMANAS.length));
   const km = X => X.SEMANAS.filter((w, i, l) => !w.g.prova || l.length === 1).map(P.kmSemana), fx = l => `${num(Math.min(...l))} a ${num(Math.max(...l))} km`; add('Corrida por semana', fx(km(A)), fx(km(B)));
-  add('Dieta', P.PLANOS[a.plano].n, P.PLANOS[b.plano].n);
-  const dia = (X, c) => (c.plano === 'ideal' ? ['descanso','treino','longo'] : [c.plano]).map(k => num(X.METAS[k].kcal,0)).join(', ') + ' kcal', pr = (X, c) => X.METAS[c.plano === 'ideal' ? 'treino' : c.plano].p;
-  add(b.plano === 'ideal' && a.plano === 'ideal' ? 'Descanso, treino e longão' : 'Calorias por dia', dia(A, a), dia(B, b)); add('Proteína por dia', `${pr(A, a)} g`, `${pr(B, b)} g`);
+  add('Seus dados', perfilTexto(a.perfil), perfilTexto(b.perfil)); add('Dieta', A.PLANOS[a.plano].n, B.PLANOS[b.plano].n);
+  const sb = semConta(b.perfil), dia = (X, c) => semConta(c.perfil) ? 'sem conta' : (c.plano === 'ideal' ? ['descanso','treino','longo'] : [c.plano]).map(k => num(X.METAS[k].kcal,0)).join(', ') + ' kcal', pr = (X, c) => semConta(c.perfil) ? 'sem conta' : `${X.METAS[c.plano === 'ideal' ? 'treino' : c.plano].p} g`;
+  add(b.plano === 'ideal' && a.plano === 'ideal' ? 'Descanso, treino e longão' : 'Calorias por dia', dia(A, a), dia(B, b)); add('Proteína por dia', pr(A, a), pr(B, b));
+  // Perfil novo refaz todas as porções; um prato de exemplo mostra o tamanho da mudança.
+  if (JSON.stringify(a.perfil) !== JSON.stringify(b.perfil)) { const k = c => c.plano === 'ideal' ? 'treino' : c.plano, u = A.CARDAPIO.almoco[0], v = B.CARDAPIO.almoco.find(o => o.id === u?.id), g = (X, o, c) => semConta(c.perfil) ? 'sem gramas' : o.i.map((z, i) => [z, o.q[k(c)][i]]).filter(([z, q]) => q && !X.ALIMENTOS[z].livre).slice(0, 3).map(([z, q]) => `${X.ALIMENTOS[z].n.toLowerCase()} ${q} g`).join(', '); if (v) add(`Exemplo de porção: ${v.n}`, g(A, u, a), g(B, v, b)); }
   add('Refeições', a.refs, b.refs);
   for (const r of ['cafe','almoco','lanche','jantar']) {
     const x = A.CARDAPIO[r] || [], y = B.CARDAPIO[r] || []; if (!x.length || !y.length) continue;
     for (const o of x) { const n = y.find(z => z.id === o.id); if (!n) add(NOME[r], o.n, 'sai do cardápio'); else { const s = o.i.filter(k => !n.i.includes(k)), e = n.i.filter(k => !o.i.includes(k)); if (s.length || e.length) add(o.n, s.length ? juntar(s.map(k => A.ALIMENTOS[k].n)) : 'como estava', e.length ? juntar(e.map(k => B.ALIMENTOS[k].n)) : 'retirado, porções refeitas'); } }
-    for (const n of y) if (!x.some(o => o.id === n.id)) add(NOME[r], 'não tinha', `${n.n}: ${n.i.map((k, z) => `${B.ALIMENTOS[k].n.toLowerCase()} ${n.q.treino[z]} g`).join(', ')}`);
+    for (const n of y) if (!x.some(o => o.id === n.id)) add(NOME[r], 'não tinha', `${n.n}: ${n.i.map((k, z) => `${B.ALIMENTOS[k].n.toLowerCase()}${sb ? '' : ` ${n.q.treino[z]} g`}`).join(', ')}`);
   }
   for (const k in B.ALIMENTOS) if (!A.ALIMENTOS[k]) add('Alimento novo', 'não existia', B.ALIMENTOS[k].n);
   const HN = { cafe:'Café', almoco:'Almoço', lanche:'Lanche', jantar:'Jantar', treino:'Treino', corrida:'Corrida', longao:'Longão' }; for (const k in HN) add(HN[k], hora(a.horas[k]), hora(b.horas[k]));
@@ -181,22 +203,35 @@ function problemas(c, hoje) {
   if (hoje) { const n = Math.round((Date.parse(c.prova) - Date.parse(hoje))/864e5); if (n < 0) a.set('passou', 'Essa data já passou. O plano entra em manutenção.'); else if (X.SEMANAS.length < 10) a.set('curto', `O plano completo tem 10 semanas. Para essa data, ele fica com ${sem(X.SEMANAS.length)}.${X.SEMANAS.length < 5 ? ' É pouco tempo para ganhar ritmo: corra para completar, sem buscar tempo.' : ''}`); }
   if (c.km > 15) a.set('meia', 'Meia maratona pede longões de até 18 km. Só siga se você já corre 8 a 9 km com conforto.');
   if (c.volume > 110) a.set('vol', 'Mais de 110% do volume aumenta o risco de lesão. Se surgir dor que muda sua passada, volte para 100%.');
-  const b = X.METAS[c.plano === 'ideal' ? 'descanso' : c.plano]; if (b.kcal < 1900) a.set('baixo', `O dia mais leve fica com ${num(b.kcal,0)} kcal. Use por no máximo 4 semanas.`);
+  const p = c.perfil, sem0 = semConta(p), b = X.METAS[c.plano === 'ideal' ? 'descanso' : c.plano];
+  if (sem0) a.set('semconta', SEM_CONTA);
+  else if (p) {
+    if (semCorte(p)) a.set('magro', `Seu peso já é baixo para a altura. A conta mantém o peso, sem corte, e a dieta Apertada fica desligada.${imc(p) < 18.5 ? ' Vale procurar um médico ou nutricionista.' : ''}`);
+    if (p.idade > 65) a.set('idade', 'Depois dos 65 anos a fórmula erra mais. Confirme as calorias e a proteína com um médico ou nutricionista.');
+    if (imc(p) > 40) a.set('alto', 'Com esse peso, vale ter acompanhamento médico. A conta serve como ponto de partida.');
+    if (!semCorte(p) && b.kcal <= P.minimoKcal(c)) a.set('piso', `O dia mais leve fica em ${num(b.kcal,0)} kcal, o mínimo para o seu perfil.`);
+  } else if (b.kcal < 1900) a.set('baixo', `O dia mais leve fica com ${num(b.kcal,0)} kcal. Use por no máximo 4 semanas.`);
   if (c.refs === 3) a.set('tres', 'Com 3 refeições os pratos ficam maiores. Nos dias de corrida à noite, coma uma fruta 1 a 2 horas antes.');
-  for (const r of X.REFS) for (const o of X.CARDAPIO[r]) if (o.fraca) a.set('fraco'+o.id, `${o.n}: com esses alimentos a refeição não fecha bem a meta. Inclua uma fonte de ${fraco(o, X, r, c)}.`);
+  for (const r of X.REFS) for (const o of X.CARDAPIO[r]) if (o.fraca && !sem0) a.set('fraco'+o.id, `${o.n}: com esses alimentos a refeição não fecha bem a meta. Inclua uma fonte de ${fraco(o, X, r, c)}.`);
   return a;
 }
 function fraco(o, X) { return o.i.some(a => ['carne','po'].includes(X.GRUPOA[a])) ? 'carboidrato' : 'proteína'; }
 export function avisos(depois, antes, hoje) { const a = problemas(depois, hoje), doi = antes && depois.poupar.some(x => !antes.poupar.includes(x));
   if (doi) a.set('dor', 'Trocar o exercício alivia, mas não trata. Se a dor for forte, inchar ou voltar a cada treino, pare e procure um médico ou fisioterapeuta.');
+  if (antes && !semConta(depois.perfil) && depois.perfil && depois.perfil.d !== antes.perfil?.d) {
+    const l = c => [c.kcal && `${c.kcal > 0 ? 'mais' : 'menos'} ${num(Math.abs(c.kcal),0)} kcal`, c.prot && `${c.prot} g de proteína`].filter(Boolean);
+    if (!antes.perfil && l(antes).length) a.set('mao', `Seu ajuste à mão (${juntar(l(antes))}) volta ao padrão, porque valia para a dieta anterior.`);
+    else if (l(depois).length) a.set('mao', `Seu ajuste à mão (${juntar(l(depois))}) continua valendo.`);
+  }
   const b = antes ? problemas(antes, hoje) : new Map(); return [...a].filter(([k, t]) => b.get(k) !== t).map(x => x[1]); }
 
 // ---------- calibração pela balança ----------
 // Compara a queda real de peso com a esperada na dieta e sugere o ajuste de calorias. 1 kg de gordura: cerca de 7.700 kcal.
 export function calibrar(c, tendenciaKgSemana) {
   if (tendenciaKgSemana === null) return null;
-  const [a, b] = P.PLANOS[c.plano].perda, perda = -tendenciaKgSemana; if (perda >= a && perda <= b) return null;
-  const d = ((a+b)/2 - perda)*7700/7, passo = Math.max(-200, Math.min(200, Math.round(-d/50)*50)); return passo ? Math.max(-400, Math.min(600, c.kcal + passo)) : null;
+  if (semConta(c.perfil)) return null;
+  const [a, b] = P.planosDe(c)[c.plano].perda, perda = -tendenciaKgSemana; if (perda >= a && perda <= b) return null;
+  const d = ((a+b)/2 - perda)*7700/7, passo = Math.max(-200, Math.min(200, Math.round(-d/50)*50)); const k = Math.max(c.perfil && semCorte(c.perfil) ? 0 : -400, Math.min(600, c.kcal + passo)); return passo && k !== c.kcal ? k : null;
 }
 
 // ---------- entender texto livre sem internet ----------

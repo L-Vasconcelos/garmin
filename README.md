@@ -7,6 +7,7 @@ App de treino em trincas, corrida e dieta para iPhone. Funciona sem internet e g
 - `app/ajustes.js`: cada mudança possível, com as regras que a recusam, o antes e depois e os avisos. Botões, texto livre e assistente passam por aqui.
 - `app/assistente.js`: assistente opcional com a API da Anthropic. A chave é digitada por quem usa e fica no aparelho.
 - `app/saude.js`: lê o texto do app Atalhos e o arquivo exportado do app Saúde.
+- `app/perfil.js`: calcula calorias e proteína com peso, altura, idade e sexo, e guarda os limites de segurança. Sem perfil, valem as metas de exemplo de `app/dados-dieta.js`.
 - `app/porcoes.js`: calcula as gramas de cada prato.
 - `app/vendor/anthropic.js`: SDK oficial da Anthropic (licença Apache-2.0), empacotado por `ferramentas/gerar-sdk.sh`.
 - `app/dados-treino.js`: exercícios, treinos, plano de corrida, dietas em texto e fontes.

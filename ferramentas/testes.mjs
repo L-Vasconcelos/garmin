@@ -8,6 +8,7 @@ import * as D from '../app/dados-dieta.js';
 import * as N from '../app/plano.js';
 import * as A from '../app/ajustes.js';
 import * as H from '../app/saude.js';
+import * as F from '../app/perfil.js';
 const { EX, TREINOS, SEMANAS, CARDAPIO, METAS } = N;
 
 const P = '2027-02-28', semana = (s, p = P, l = N.PADRAO.dias) => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(s, k), p, l));
@@ -157,6 +158,68 @@ test('pedidos em texto livre', () => {
 });
 test('calibrar calorias pela balança', () => { assert.equal(A.calibrar(base(), -.45), null); assert.ok(A.calibrar(base(), 0) < 0); assert.ok(A.calibrar(base(), -1.1) > 0); assert.equal(A.calibrar(base(), null), null); });
 
+// ---------- perfil: todas as pessoas daqui são inventadas ----------
+const gente = [['f',50,155,30],['f',62,165,28],['f',75,168,42],['f',105,162,50],['f',45,150,65],['f',40,142,78],['m',60,165,70],['m',70,172,45],['m',95,183,35],['m',110,190,25],['m',140,185,40],['m',200,210,18],['f',58,178,22],['m',52,170,19]];
+const pf = ([sexo, kg, cm, idade], x = {}) => ({ sexo, kg, cm, idade, ...x }), comPf = (g, x = {}, c = base()) => faz(op('perfil', pf(g, x)), c), TIPOS = ['descanso','treino','longo','apertada','mediana'];
+// Confere todas as combinações de refeições do dia, não só a primeira.
+function conferir(c, nome, folga = .01) {
+  const X = N.montar(c); let fora = 0, n = 0;
+  for (const t of TIPOS) {
+    const m = X.METAS[t], L = X.REFS.map(r => X.CARDAPIO[r].map(o => o.i.reduce((s, a, k) => [s[0] + X.ALIMENTOS[a].v[0]*o.q[t][k]/100, s[1] + X.ALIMENTOS[a].v[1]*o.q[t][k]/100], [0,0])));
+    assert.ok(Math.abs(4*m.p + 9*m.g + 4*m.c - m.kcal) < 12, `${nome} ${t} macros`); assert.ok(m.c >= 60 && m.g >= 25, `${nome} ${t}`);
+    for (const somas of L.reduce((p, l) => p.flatMap(a => l.map(b => [a[0]+b[0], a[1]+b[1]])), [[0,0]])) { n++; const k = somas[0]/m.kcal-1, p = somas[1]/m.p-1; assert.ok(Math.abs(k) < .12 && p > -.15 && p < .25, `${nome} ${t} ${k} ${p}`); if (Math.abs(k) > .05 || p < -.08 || p > .12) fora++; }
+  }
+  assert.ok(fora/n <= folga, `${nome}: ${(fora/n*100).toFixed(1)}% das combinações fora da meta`);
+}
+test('perfil: gasto em repouso confere com a fórmula publicada', () => {
+  assert.equal(F.repouso(pf(['m',70,170,30])), 1617.5); assert.equal(F.repouso(pf(['f',60,160,40])), 1239);
+  const X = N.montar(comPf(['m',70,170,30]).c).METAS; assert.deepEqual([X.descanso.kcal, X.treino.kcal, X.longo.kcal, X.treino.p], [1870, 2110, 2270, 140]);
+});
+test('perfil: os pratos fecham a meta em corpos bem diferentes', () => { for (const g of gente) { const c = comPf(g).c, nome = g.join(' '); conferir(c, nome, .025); conferir(N.arrumar({ ...c, refs:3 }), nome+' 3 refeições', .025); } });
+test('perfil: metas seguras, na ordem certa e nunca abaixo do mínimo', () => {
+  for (const g of gente) for (const kcal of [0,-400]) {
+    const p = pf(g), c = N.arrumar({ perfil:p, kcal }), M = N.montar(c).METAS, min = F.piso(p), nome = `${g} ${kcal}`; for (const t of TIPOS) { assert.ok(M[t].kcal >= min && M[t].kcal >= F.repouso(p), `${nome} ${t}`); assert.ok(M[t].p <= 220 && (kcal || M[t].p*4 <= M[t].kcal*.37), nome); }
+    assert.ok(M.descanso.kcal <= M.treino.kcal && M.treino.kcal <= M.longo.kcal && M.apertada.kcal <= M.mediana.kcal, nome); assert.equal(M.descanso.p, M.longo.p);
+  }
+  for (const g of gente) { const P = N.planosDe(comPf(g).c); for (const k in P) { assert.ok(P[k].perda[0] < P[k].perda[1] && P[k].perda[1] <= 1.2, `${g} ${k}`); assert.equal(!!P[k].mantem, /manter/.test(P[k].def)); } }
+});
+test('perfil: peso baixo não tem corte nem dieta Apertada', () => {
+  const r = comPf(['f',48,165,25], {}, N.arrumar({ plano:'apertada' })); assert.equal(r.c.plano, 'ideal'); assert.ok(N.planosDe(r.c).ideal.mantem); assert.ok(r.avisos.some(a => /baixo para a altura/.test(a)));
+  assert.throws(() => faz(op('dieta', { plano:'apertada' }), r.c), /não serve/); assert.throws(() => faz(op('calorias', { delta:-100 }), r.c), /não corto/); assert.equal(A.calibrar(r.c, .5), null); assert.ok(A.calibrar(r.c, -.5) > 0); N.aplicar(r.c); assert.match(R.conselho('ideal', -.4).txt, /manter/); assert.equal(R.conselho('ideal', 0).tipo, 'ok'); N.aplicar(N.PADRAO);
+});
+test('perfil: menores e gestantes ficam sem conta, sem suplementos e sem ajuste de calorias', () => {
+  for (const [g, x] of [[['m',60,170,16]],[['f',38,150,12]],[['f',65,165,30],{ gestante:true }]]) {
+    const r = comPf(g, x); assert.ok(N.semConta(r.c.perfil)); assert.deepEqual(N.montar(r.c).SUPLEMENTOS, []); assert.equal(r.mudou.find(m => m.onde === 'Proteína por dia').para, 'sem conta'); assert.ok(!r.mudou.some(m => / g(,|$)/.test(m.para))); assert.ok(r.avisos.includes(A.SEM_CONTA)); assert.equal(A.calibrar(r.c, 0), null);
+    for (const o of [op('calorias', { delta:-100 }), op('proteina', { gramas:150 }), op('dieta', { plano:'mediana' })]) assert.throws(() => faz(o, r.c), A.Recusa);
+    conferirVolta(r.c);
+  }
+  assert.equal(comPf(['m',80,180,30], { gestante:true }).c.perfil.gestante, false);
+});
+const conferirVolta = c => assert.deepEqual(N.arrumar(JSON.parse(JSON.stringify(c))), c);
+test('perfil: números fora do comum são recusados, e a altura em metros é entendida', () => {
+  recusa('perfil', { kg:70 }, /altura/); recusa('perfil', { kg:NaN, cm:170, idade:30, sexo:'f' }, /peso/); recusa('perfil', { kg:70, cm:170, idade:30 }, /sexo/);
+  for (const [g, re] of [[['f',35,160,30],/40 a 200/],[['m',230,180,30],/40 a 200/],[['m',70,130,30],/1,4 a 2,1/],[['m',70,170,85],/18 a 80/],[['m',700,170,30],/quilos/],[['m',70,17,30],/centímetros/]]) recusa('perfil', pf(g), re);
+  assert.equal(comPf(['f',60,1.65,30]).c.perfil.cm, 165);
+  for (const x of ['x', 1, [], { kg:'a' }, { kg:70, cm:170, idade:30, sexo:'z' }, { kg:30, cm:170, idade:30, sexo:'f' }, { kg:1e9, cm:170, idade:30, sexo:'f' }]) assert.equal(N.arrumar({ perfil:x }).perfil, null);
+});
+test('perfil: passa pela prévia, zera o ajuste antigo só na primeira vez e respeita o mínimo', () => {
+  const velho = N.arrumar({ kcal:150, prot:190 }), r = faz(op('perfil', pf(['m',80,180,40])), velho); assert.deepEqual([velho.perfil, velho.kcal], [null, 150]); assert.deepEqual([r.c.kcal, r.c.prot], [0, null]); assert.ok(r.avisos.some(a => /volta ao padrão/.test(a)));
+  for (const t of ['Seus dados','Descanso, treino e longão','Proteína por dia']) assert.ok(r.mudou.some(m => m.onde === t), t); assert.ok(r.mudou.some(m => /^Exemplo de porção/.test(m.onde)));
+  const meu = faz([op('calorias', { delta:100 }), op('proteina', { gramas:150 })], r.c).c, n = A.propor(meu, [op('perfil', { kg:76 })], '2027-01-20'); assert.deepEqual([n.c.kcal, n.c.prot, n.c.perfil.kg, n.c.perfil.cm, n.c.perfil.d], [100, 150, 76, 180, '2027-01-20']); assert.ok(n.avisos.some(a => /continua valendo/.test(a)));
+  const igual = A.propor(meu, [op('perfil', { kg:80 })], '2027-01-20'); assert.deepEqual(igual.mudou, []); assert.equal(igual.c.perfil.d, HOJE);
+  const leve = comPf(['f',52,158,35]).c; assert.throws(() => faz(op('calorias', { delta:-400 }), leve), /mínimo para o seu perfil/);
+  assert.deepEqual(A.comparar(base(), faz(op('perfil', { apagar:true }), meu).c), []);
+  const o = faz(op('original', { parte:'tudo' }), meu).c; assert.deepEqual([o.perfil.kg, o.kcal, o.prot], [80, 0, null]); conferirVolta(meu);
+});
+test('perfil: sem preencher, nada muda para quem já usa nem em cópias antigas', () => {
+  const antiga = { prova:'2027-01-30', inicio:'2026-12-14', kcal:-100, prot:180, plano:'mediana', fora:['atum'] }, c = N.arrumar(antiga), X = N.montar(c); assert.equal(c.perfil, null); assert.deepEqual([X.METAS.mediana.kcal, X.METAS.mediana.p], [D.METAS.mediana.kcal-100, 180]); assert.deepEqual(N.planosDe(c), B.PLANOS);
+});
+test('perfil: alimentos retirados e trocados também seguem o tamanho da pessoa', () => { for (const g of [['f',50,155,30],['m',110,190,25]]) for (const f of [['atum','tilapia'],['iogurte','minas','whey'],['pao','paoint','macarrao','aveia']]) conferir(faz(op('nao_como', { alimentos:f }), comPf(g).c).c, `${g} sem ${f}`, .12); });
+test('balança: só conta pesagens da dieta atual e avisa quando o peso do perfil ficou velho', () => {
+  const l = [0,4,8,12,16].map(i => ({ d:R.somaDias('2026-12-01', i), kg:80-i*.1 })), p = { kg:80, d:'2026-12-09' }; assert.equal(R.desdePerfil(l, null).length, 5); assert.equal(R.desdePerfil(l, p).length, 3); assert.equal(R.tendencia(R.desdePerfil(l, p), '2026-12-18'), null);
+  assert.equal(R.pesoMudou(l, p, '2026-12-18'), null); assert.equal(R.pesoMudou(l, { kg:84, d:'2026-12-09' }, '2026-12-18'), 78.6); assert.equal(R.pesoMudou(l, { kg:84, d:'2026-12-17' }, '2026-12-18'), null); assert.equal(R.pesoMudou(l, null, '2026-12-18'), null);
+});
+
 // ---------- iPhone ----------
 const t0 = new Date(2026,11,15,19,0,0).getTime(), iso = t => { const d = new Date(t), z = n => String(n).padStart(2,'0'), o = -d.getTimezoneOffset(), s = o < 0 ? '-' : '+', a = Math.abs(o); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}${s}${z(Math.floor(a/60))}:${z(a%60)}`; };
 const correr = (f, { ini = t0, n = 180, v = 2.8, passo = 10, fmt = iso, dec = ',', u = ' km', div = 1000 } = {}) => Array.from({ length:n }, (_, i) => `D|${fmt(ini+i*passo*1e3)}|${fmt(ini+(i+1)*passo*1e3)}|${(v*passo/div).toFixed(4).replace('.', dec)}${u}|${f}`);
@@ -205,6 +268,8 @@ test('assistente só propõe, valida o que o modelo manda e devolve erro para el
   const r = await perguntar('troca o agachamento', c0, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('a','trocar_exercicio',{ treino:'A', sai:'xx' }), uso('b','apagar_tudo',{}), uso('c','tempo',{ minutos:'30' })] }, { stop_reason:'tool_use', content:[uso('d','trocar_exercicio',{ treino:'A', sai:'agacho', entra:'leg' })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Troquei na proposta.' }] }]));
   assert.deepEqual(c0, copia); assert.equal(r.ops.length, 1); assert.equal(N.montar(r.c).TREINOS.A.tri[0].ex[0], 'leg'); assert.equal(r.texto, 'Troquei na proposta.');
   assert.ok(vistos[1].messages.at(-1).content.every(x => x.type === 'tool_result' && x.is_error)); assert.equal(vistos[0].model, 'claude-opus-5-5'); assert.equal(vistos[0].fallbacks, 'default'); assert.ok(!('temperature' in vistos[0]));
+  // O que a pessoa guardou no perfil não sai do aparelho, nem no plano enviado nem na resposta da ferramenta.
+  vistos.length = 0; const cp = comPf(['f',67.3,163,47]).c, q = await perguntar('emagreci, estou com 64 quilos', cp, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('e','perfil',{ kg:64 })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Pronto.' }] }])); assert.equal(q.c.perfil.kg, 64); assert.equal(q.c.perfil.cm, 163); assert.ok(!/67,3|67\.3|1,63|163|47 anos/.test(JSON.stringify(vistos)), 'perfil vazou');
   await assert.rejects(perguntar('x', c0, { hoje:HOJE }, [], api([{ stop_reason:'refusal', content:[] }])), Falha);
 });
 test('todos os arquivos do app estão na lista do modo sem internet', async () => {

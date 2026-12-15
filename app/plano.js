@@ -3,12 +3,13 @@
 import * as T from './dados-treino.js';
 import * as D from './dados-dieta.js';
 import { PARTES, GRUPOS, GRUPO, LIMITE, porcao, soma } from './porcoes.js';
+import { lerPerfil, semConta, semCorte, metas, planos, piso, faixaProt, limites } from './perfil.js';
 
 export const PADRAO = {
   prova:'2027-01-30', inicio:null, km:10, marca:{ 5:1680, 10:4080 }, volume:100,
   dias:{ A:1, B:3, C:5, D:4, q:2, l:4, g:6 }, dfixo:false,
   tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
-  plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
+  perfil:null, plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
   horas:{ cafe:420, almoco:780, lanche:990, jantar:1200, treino:720, corrida:1140, longao:420 },
 };
 export const MUSCULOS = { quad:'Quadríceps', post:'Posterior', glut:'Glúteo', pant:'Panturrilha', peito:'Peito', costas:'Costas', ombro:'Ombro', ombrot:'Ombro de trás', bic:'Bíceps', tri:'Tríceps', abd:'Abdômen' };
@@ -156,15 +157,22 @@ export const kmSemana = w => (w.q?.km || 0) + (w.l?.km || 0) + w.g.km;
 
 // ---------- comida ----------
 const REFS = { 4:['cafe','almoco','lanche','jantar'], 3:['cafe','almoco','jantar'] };
+// Tipo de cada dia da semana, de domingo a sábado, para a média do gasto.
+const tiposSemana = c => [0,1,2,3,4,5,6].map(d => d === c.dias.g ? 'longo' : ['A','B','C','q','l',...(c.dfixo ? ['D'] : [])].some(k => c.dias[k] === d) ? 'treino' : 'descanso');
+// Perfil com a conta liberada; null para quem não preencheu e para quem o app não calcula (menores, gestantes).
+const comConta = c => c.perfil && !semConta(c.perfil) ? c.perfil : null;
+export const minimoKcal = c => comConta(c) ? piso(c.perfil) : 1700;
+export const planosDe = c => comConta(c) ? planos(T.PLANOS, c.perfil, tiposSemana(c)) : T.PLANOS;
 function montarComida(c) {
   const A = { ...D.ALIMENTOS }, gr = { ...GRUPO };
   for (const [k, x] of Object.entries(c.alim)) { A[k] = { n:x.n, v:x.v, f:'seu', med:[100,'porção de 100 g','porções de 100 g'] }; gr[k] = x.g; }
-  const METAS = structuredClone(D.METAS);
+  const pf0 = comConta(c), METAS = pf0 ? metas(pf0, tiposSemana(c)) : structuredClone(D.METAS), min = pf0 ? piso(pf0) : 0;
   for (const m of Object.values(METAS)) {
     if (c.prot) { m.c -= c.prot - m.p; m.p = c.prot; }
-    m.kcal += c.kcal; m.g = Math.round(m.g + c.kcal*.2/9); m.c = Math.max(60, Math.round(m.c + c.kcal*.8/4));
+    const k = Math.max(c.kcal, min - m.kcal); // com perfil, o ajuste nunca passa do mínimo
+    m.kcal += k; m.g = Math.round(m.g + k*.2/9); m.c = Math.max(60, Math.round(m.c + k*.8/4));
   }
-  const lista = REFS[c.refs], PT = PARTES[c.refs], igual = !c.kcal && !c.prot && c.refs === 4, folga = c.refs === 3 ? 1.35 : 1, C = {};
+  const lista = REFS[c.refs], PT = PARTES[c.refs], igual = !pf0 && !c.kcal && !c.prot && c.refs === 4, folga = c.refs === 3 ? 1.35 : 1, C = {};
   const grupo = a => gr[a], lim = a => LIMITE[a] || GRUPOS[gr[a]].f;
   for (const r of lista) {
     const base = [...D.CARDAPIO[r], ...Object.entries(c.pratos).filter(([, x]) => x.ref === r).map(([id, x]) => ({ id, n:x.n, meu:true, i:x.i.filter(a => A[a]) }))];
@@ -178,7 +186,7 @@ function montarComida(c) {
       if (!it.length) return null;
       if (igual && !mudou) return o;
       if (folga > 1) it = it.map(x => [x[0], x[1], x[2], x[2] === x[3] ? x[3] : Math.ceil(x[3]*folga/x[1])*x[1]]);
-      const q = {}; for (const pf of ['apertada','mediana','treino','descanso','longo']) q[pf] = porcao(it, pf, METAS, PT[r], A, grupo, q.treino);
+      const q = {}; for (const pf of ['apertada','mediana','treino','descanso','longo']) q[pf] = porcao(pf0 ? limites(it, METAS[pf === 'descanso' || pf === 'longo' ? 'treino' : pf], D.METAS.treino, grupo) : it, pf, METAS, PT[r], A, grupo, q.treino);
       const i = it.map(x => x[0]), alvo = METAS.treino, t = soma(i, q.treino, A);
       const fraca = t[1] < alvo.p*PT[r][0]*.8 || Math.abs(t[0]/(4*alvo.p*PT[r][0] + 9*alvo.g*PT[r][1] + 4*alvo.c*PT[r][2]) - 1) > .12;
       // Troca de nome só quando o alimento do nome saiu do prato.
@@ -194,6 +202,7 @@ const longe = (a, b) => [1,3].reduce((s, j) => s + Math.abs(a.v[j]/(a.v[0] || 1)
 const nomePrato = (i, A, gr) => { const p = ['carne','po','leite','carbo','pao','cereal','grao','fruta'], l = [...i].sort((a, b) => p.indexOf(gr[a]) - p.indexOf(gr[b])).filter(a => p.includes(gr[a])).slice(0, 3).map(a => A[a].n.replace(/^Peito de /,'').replace(/ ((cozid|grelhad|assad)[oa](, sem (pele|gordura))?|em lata, escorrido|\(acém\).*|carioca cozido|branco cozido|inglesa cozida|de milho cozido|em flocos|inteiro)$/,'').toLowerCase()); const s = juntar(l); return s[0].toUpperCase() + s.slice(1); };
 
 function montarSup(c) {
+  if (semConta(c.perfil)) return []; // para menores e gestantes, suplemento é assunto do médico
   return [...T.SUPLEMENTOS.filter(x => !c.sup.fora.includes(x.id)), ...Object.entries(c.sup.meus).map(([id, x]) => ({ id, n:x.n, q:x.q || 'Conforme o rótulo', v:'Incluído por você', d:'Confira no rótulo a dose e se há cafeína somada à do shot e do café.' }))];
 }
 
@@ -219,8 +228,9 @@ export function arrumar(x = {}) {
   for (const [k, e] of Object.entries(o(x.slots, {}))) if (/^[A-D]-\d-\d$/.test(k) && EX[e]) c.slots[k] = e;
   for (const [k, f] of Object.entries(o(x.faixa, {}))) if (EX[k]) { const a = num(f.r?.[0], 1, 120, EX[k].r[0]); c.faixa[k] = { r:[a, num(f.r?.[1], a, 180, EX[k].r[1])], p:num(f.p, 0, 20, EX[k].p) }; }
   for (const [k, s] of Object.entries(o(x.desc, {}))) if (/^[A-D]-\d$/.test(k)) c.desc[k] = num(s, 20, 240, 90);
-  if (T.PLANOS[x.plano]) c.plano = x.plano;
-  c.kcal = Math.round(num(x.kcal, -400, 600, 0)); c.prot = x.prot ? Math.round(num(x.prot, 90, 240, 170)) : null; c.refs = x.refs === 3 ? 3 : 4;
+  c.perfil = lerPerfil(x.perfil);
+  if (T.PLANOS[x.plano]) c.plano = x.plano; if (comConta(c) && semCorte(c.perfil) && c.plano === 'apertada') c.plano = 'ideal';
+  c.kcal = Math.round(num(x.kcal, comConta(c) && semCorte(c.perfil) ? 0 : -400, 600, 0)); c.prot = x.prot ? Math.round(num(x.prot, ...(comConta(c) ? faixaProt(c.perfil) : [90, 240]), 170)) : null; c.refs = x.refs === 3 ? 3 : 4;
   for (const [k, a] of Object.entries(o(x.alim, {}))) if (/^m\d+$/.test(k) && GRUPOS[a.g] && Array.isArray(a.v) && limpo(a.n)) c.alim[k] = { n:limpo(a.n), g:a.g, v:[0,1,2,3].map(i => num(a.v[i], 0, i ? 100 : 900, 0)) };
   const A = { ...D.ALIMENTOS, ...c.alim };
   c.fora = [...new Set(Array.isArray(x.fora) ? x.fora : [])].filter(a => A[a]);
@@ -233,11 +243,12 @@ export function arrumar(x = {}) {
 }
 export function montar(c) {
   const E = Object.fromEntries(Object.entries({ ...T.EX, ...c.ex }).map(([k, e]) => [k, c.faixa[k] ? { ...e, ...c.faixa[k] } : e]));
-  const P = { EX:E, RITMOS:montarRitmos(c), ...montarSemanas(c), ...montarComida(c), SUPLEMENTOS:montarSup(c), REFS:REFS[c.refs] };
+  const P = { EX:E, RITMOS:montarRitmos(c), ...montarSemanas(c), ...montarComida(c), SUPLEMENTOS:montarSup(c), PLANOS:planosDe(c), REFS:REFS[c.refs] };
   P.TREINOS = montarTreinos(E, c); return P;
 }
-export let C, EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA;
-export function aplicar(x) { C = arrumar(x); const P = montar(C); ({ EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS:REFS_DIA } = P); return P; }
+export let C, EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, PLANOS, SEMCONTA;
+export function aplicar(x) { C = arrumar(x); const P = montar(C); ({ EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, PLANOS, REFS:REFS_DIA } = P); SEMCONTA = semConta(C.perfil); return P; }
 aplicar(PADRAO);
-export { PLANOS, AQUECER, BASE } from './dados-treino.js';
+export { AQUECER, BASE } from './dados-treino.js';
 export { GRUPOS } from './porcoes.js';
+export { semConta } from './perfil.js';

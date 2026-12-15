@@ -1,18 +1,22 @@
 # Pendências
 
-Estado em 15/12/2026: versão `raia-4` publicada (plano de corrida se ajusta à data da prova), 34 testes passando. Nada começado e deixado pela metade.
+Estado em 15/12/2026: versão `raia-5` publicada, com a tela de perfil, 44 testes passando e conferida no navegador em tamanho de celular. Falta testar no iPhone.
 
-## Próxima etapa: tela de perfil
-Decidido em 15/12/2026, para fazer em uma sessão nova. Hoje a dieta parte de calorias e proteína fixas (`METAS`, gerado por `ferramentas/gerar-dieta.mjs`), pensadas para uma pessoa só. Quem for diferente precisa acertar tudo à mão em Ajustar > Comida.
+## Tela de perfil: como ficou
+- [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
+- [x] Calorias, proteína e porções calculadas para descanso, treino e longão e para as dietas Ideal, Apertada e Mediana (`app/perfil.js`).
+- [x] Quem já usa o app só vê um convite. A dieta muda depois da prévia e dá para desfazer. Cópias antigas continuam abrindo.
+- [x] Dados só no aparelho e na cópia de segurança. O que está guardado no perfil não vai para o assistente com IA.
 
-- [ ] Perfil com peso, altura, idade e sexo, preenchido na primeira abertura e editável depois em Evolução > Ajustar plano.
-- [ ] Calorias e proteína calculadas a partir do perfil, para os tipos de dia (descanso, treino e longo) e para as dietas Apertada e Mediana.
-- [ ] Quem já usa o app não perde nada nem vê a dieta mudar sem conferir antes.
-- [ ] Dados do perfil só no aparelho e na cópia de segurança da pessoa. Nunca no repositório, que é público.
-
-A definir antes de programar: a fórmula do gasto e a fonte; como o ajuste de calorias e a correção pela balança (`calibrar`) convivem com o perfil; se o peso registrado atualiza a conta sozinho; o que fazer com menores de 18, gestantes e valores fora do comum; e o que mostrar a quem pular o preenchimento.
+Regras decididas em 15/12/2026:
+- Gasto em repouso pela fórmula de Mifflin-St Jeor, vezes 1,35 no descanso, 1,5 no treino e 1,6 no longão. Os multiplicadores são estimativa; a balança corrige.
+- Corte de 13% na Ideal (até 500 kcal), 24% na Apertada (até 750 kcal) e 7,5% na Mediana. Proteína perto de 2 g por quilo, até 220 g.
+- Mínimo de 1.200 kcal para mulheres e 1.500 para homens, e nunca abaixo do repouso. Com IMC abaixo de 20, não há corte.
+- Menores de 18, gestantes e quem amamenta veem os pratos sem calorias, gramas nem suplementos.
+- O primeiro perfil zera os ajustes manuais de calorias e proteína; depois eles são mantidos. O peso registrado não muda a dieta sozinho: com 3 kg de diferença, aparece um botão para refazer a conta.
 
 ## 1. Testar no aparelho
+- [ ] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
 - [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
 - [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
