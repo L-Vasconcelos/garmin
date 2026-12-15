@@ -3,6 +3,12 @@
 App de treino em trincas, corrida e dieta para iPhone. Funciona sem internet e guarda os dados só no aparelho.
 
 - `app/`: o app (HTML, CSS e JavaScript puros, sem etapa de build).
+- `app/plano.js`: plano em uso, ou seja, o plano base mais os ajustes da pessoa.
+- `app/ajustes.js`: cada mudança possível, com as regras que a recusam, o antes e depois e os avisos. Botões, texto livre e assistente passam por aqui.
+- `app/assistente.js`: assistente opcional com a API da Anthropic. A chave é digitada por quem usa e fica no aparelho.
+- `app/saude.js`: lê o texto do app Atalhos e o arquivo exportado do app Saúde.
+- `app/porcoes.js`: calcula as gramas de cada prato.
+- `app/vendor/anthropic.js`: SDK oficial da Anthropic (licença Apache-2.0), empacotado por `ferramentas/gerar-sdk.sh`.
 - `app/dados-treino.js`: exercícios, treinos, plano de corrida, dietas em texto e fontes.
 - `app/dados-dieta.js`: cardápios gerados. Para mudar, edite `ferramentas/gerar-dieta.mjs` e rode `node ferramentas/gerar-dieta.mjs`.
 - `ferramentas/testes.mjs`: `node --test ferramentas/testes.mjs`.

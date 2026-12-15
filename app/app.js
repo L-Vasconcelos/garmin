@@ -1,25 +1,26 @@
 // Navegação, sessão de treino e ações dos botões.
-import { EX, TREINOS } from './dados-treino.js';
-import { CARDAPIO } from './dados-dieta.js';
+import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, aplicar, arrumar, montar, opcoesTroca, encaixar } from './plano.js';
 import * as R from './regras.js';
-import { M, VAZIO, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, avisar, folha, fechar, porMarca, grafico,
+import { telaAjustar, telaIphone, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
+import { M, VAZIO, migrar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, avisar, folha, fechar, porMarca, grafico,
   telaHoje, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao } from './telas.js';
 
-const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao };
+const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao, ajustar:telaAjustar, iphone:telaIphone };
+const PARTE = { treino:'treino', corrida:'corrida', comida:'comida', rotina:'hoje' };
 const CORES = { pista:'#B5361C', grama:'#2B663B', agua:'#1D4C97' };
 
 function desenhar(topo) {
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
-  const foco = ui.aba === 'sessao', aba = foco ? 'treino' : ui.aba, tela = $('#tela');
+  const foco = ui.aba === 'sessao', tela = $('#tela'), aba = foco ? 'treino' : ui.aba === 'ajustar' ? PARTE[ui.parte] : ui.aba === 'iphone' ? 'corrida' : ui.aba;
   const at = document.activeElement?.closest?.('#tela [data-a], #abas [data-a]'), volta = at && [at.dataset.a, at.dataset.v || ''];
   document.body.classList.toggle('foco', foco);
   const campo = foco && S.sessao.desc ? 'grama' : ABAS[aba][1];
   document.body.dataset.campo = campo; $('meta[name=theme-color]').content = CORES[campo];
   tela.classList.toggle('papel', aba === 'evolucao');
-  tela.innerHTML = foco ? telaSessao() : TELAS[aba]();
+  tela.innerHTML = TELAS[ui.aba]?.() ?? telaSessao();
   $('#abas').innerHTML = `<div>${Object.entries(ABAS).map(([k,[n,,p]]) => `<button data-a="aba" data-v="${k}" ${k===aba ? 'aria-current="page"' : ''}>${ic(p)}${n}</button>`).join('')}</div>`;
   porMarca();
-  if (aba === 'evolucao') {
+  if (ui.aba === 'evolucao') {
     grafico('#gpeso', S.pesos.map(p => ({ d:p.d, y:p.kg })), R.mediaMovel(S.pesos).map(p => ({ d:p.d, y:p.kg })));
     grafico('#gcint', S.cinturas.map(p => ({ d:p.d, y:p.cm })));
     const gc = $('#gcarga');
@@ -58,7 +59,7 @@ function relogio() {
 setInterval(relogio, 200);
 
 function registrar(pulou) {
-  const z = M.S.sessao, T = TREINOS[z.t], p = R.posicao(z.log.length, T.tri, z.voltas), ex = z.troca[`${p.t}-${p.l}`] || T.tri[p.t].ex[p.l];
+  const z = M.S.sessao, T = daSessao(z), p = R.posicao(z.log.length, T.tri, z.voltas), ex = z.troca[`${p.t}-${p.l}`] || T.tri[p.t].ex[p.l];
   const kg = $('#ikg') ? R.lerNum($('#ikg').value) : null, reps = Math.round(R.lerNum($('#irep')?.value ?? '') ?? 0);
   if (!pulou && (reps < 1 || reps > 600)) return avisar('Coloque quantas repetições você fez, ou toque em Pular.');
   if (!pulou && kg !== null && (kg < 0 || kg > 1000)) return avisar('Confira a carga.');
@@ -90,12 +91,14 @@ const guardar = (l, x) => { const i = l.findIndex(y => y.d === x.d); if (i >= 0)
 let copia = null;
 const dia = s => /^\d{4}-\d\d-\d\d$/.test(s), n = x => typeof x === 'number' && Number.isFinite(x);
 function validar(x) {
-  const ok = x && x.v === 1 && dia(x.prova) && ['pesos','cinturas','treinos','corridas'].every(k => Array.isArray(x[k]))
-    && x.pesos.every(p => dia(p.d) && n(p.kg)) && x.cinturas.every(p => dia(p.d) && n(p.cm)) && x.corridas.every(c => dia(c.d) && n(c.km) && n(c.seg))
-    && x.treinos.every(t => dia(t.d) && TREINOS[t.t] && n(t.id) && n(t.ini) && n(t.fim) && Array.isArray(t.log) && t.log.every(y => EX[y.ex] && n(y.reps) && (y.kg === null || n(y.kg))))
-    && ['ideal','apertada','mediana'].includes(x.plano) && [0,6].includes(x.longo);
+  if (!x || x.v !== 1 || (x.cfg ? typeof x.cfg !== 'object' : !dia(x.prova))) throw new Error('cópia inválida');
+  const S = migrar({ ...structuredClone(VAZIO), ...x, sessao:null }), E = montar(S.cfg).EX, id = v => typeof v === 'string' && Object.hasOwn(E, v);
+  const ok = ['pesos','cinturas','treinos','corridas'].every(k => Array.isArray(S[k]))
+    && S.pesos.every(p => dia(p.d) && n(p.kg)) && S.cinturas.every(p => dia(p.d) && n(p.cm)) && S.corridas.every(c => dia(c.d) && n(c.km) && n(c.seg) && (!c.fc || n(c.fc)))
+    && S.treinos.every(t => dia(t.d) && Object.hasOwn(TREINOS, t.t) && n(t.id) && n(t.ini) && n(t.fim) && (!t.fc || n(t.fc)) && Array.isArray(t.log) && t.log.every(y => id(y.ex) && n(y.reps) && (y.kg === null || n(y.kg))));
   if (!ok) throw new Error('cópia inválida');
-  return { ...structuredClone(VAZIO), ...x, sessao:null };
+  S.hist = (Array.isArray(S.hist) ? S.hist : []).slice(0, 15).filter(h => dia(h.d) && h.antes).map(h => ({ d:h.d, txt:String(h.txt).slice(0, 200), antes:arrumar(h.antes) }));
+  return S;
 }
 async function exportar() {
   const f = new File([JSON.stringify(M.S)], `raia-${hoje()}.json`, { type:'application/json' });
@@ -109,7 +112,10 @@ async function exportar() {
 // ---------- ações ----------
 const alternar = (g, v) => { const r = doDia(ui.dia); r[g][v] = !r[g][v]; if (g === 'ref' && r.ref[v]) r.opc[v] = prato(ui.dia, v).id; salvar(); desenhar(); };
 const passo = (id, campo, v) => { const i = $(id), x = Math.max(0, (R.lerNum(i.value) ?? 0) + +v); i.value = R.num(x, 2); M.S.sessao[campo] = x; salvar(); };
+const onde = e => ui.aba === 'treino' && TREINOS[ui.mostrado]?.tri.some(x => x.ex.includes(e)) ? ui.mostrado : null;
+const comecar = (v, tempo) => { ligarSom(); const s = ag(hoje()).semana.v, t = structuredClone(TREINOS[v].tri); M.S.sessao = { t:v, ini:Date.now(), voltas:s, tri:tempo ? encaixar(t, tempo, s) : t, log:[], troca:{}, desc:null, kg:null, reps:null }; salvar(); fechar(); ir('sessao'); acesa(); };
 const acoes = {
+  ...acoesAjuste,
   fechar,
   aba:v => { if (v === 'hoje' || v === 'comida') ui.dia = hoje(); if (v === 'treino') ui.treino = null; ir(v); },
   dia:v => { ui.dia = v; desenhar(); },
@@ -118,12 +124,14 @@ const acoes = {
   irpeso:() => { ir('evolucao'); $('[name=kg]')?.focus(); },
   vertreino:v => { ui.treino = v; ir('treino', ui.aba !== 'treino'); },
   ref:v => alternar('ref', v), sup:v => alternar('sup', v),
-  supl:() => { const r = doDia(ui.dia), on = !(r.sup.creatina && r.sup.multi); ['creatina','multi','shot'].forEach(x => { r.sup[x] = on; }); salvar(); desenhar(); },
-  plano:v => { M.S.plano = v; salvar(); desenhar(); },
+  supl:() => { const r = doDia(ui.dia), l = SUPLEMENTOS.filter(x => x.id !== 'arginina').map(x => x.id), on = !l.every(x => r.sup[x]); l.forEach(x => { r.sup[x] = on; }); salvar(); desenhar(); },
+  plano:v => { if (v !== C.plano) ajustar({ ...structuredClone(C), plano:v }, `Dieta ${v}`); desenhar(); },
   opcoes:v => folha(`<h2>${REF[v]}</h2><div>${CARDAPIO[v].map(o => { const p = R.refeicao(v, o.id, perfil(ui.dia)); return `<button class="op" data-a="escolher" data-v="${v}:${o.id}"><b>${o.n}</b><small>${R.num(p.kcal,0)} kcal, ${R.num(p.p,0)} g de proteína. ${p.itens.slice(0,3).map(x => x.n).join(', ')}</small></button>`; }).join('')}</div>`),
   escolher:v => { const [r, o] = v.split(':'); doDia(ui.dia).opc[r] = o; M.S.opc[r] = o; salvar(); fechar(); desenhar(); },
-  ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${E.r.join(' a ')} ${E.u==='s' ? 'segundos' : 'repetições'}.</strong> ${E.p ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : ''}</p><p>Aparelho ocupado? Troque por ${E.t.map(t => EX[t].n.toLowerCase()).join(' ou ')}.</p><a class="bt esc" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
-  comecar:v => { ligarSom(); M.S.sessao = { t:v, ini:Date.now(), voltas:ag(hoje()).semana.v, log:[], troca:{}, desc:null, kg:null, reps:null }; salvar(); ir('sessao'); acesa(); },
+  ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${E.r.join(' a ')} ${E.u==='s' ? 'segundos' : 'repetições'}.</strong> ${E.p ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : ''}</p>${M.S.sessao && ui.aba === 'sessao' ? '' : `<div class="dupla">${onde(v) ? `<button class="bt esc" data-a="trocarplano" data-v="${onde(v)}:${v}">Trocar no plano</button>` : ''}<button class="bt vaz" data-a="faixa" data-v="${v}">Mudar repetições</button></div>`}<a class="lk" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
+  comecar:v => comecar(v),
+  pouco:v => folha(`<h2>Quanto tempo você tem?</h2><p>Encurto só o treino de hoje: primeiro o descanso, depois as voltas do fim. O exercício mais importante fica.</p><div class="dupla">${[20,25,30,35].map(m => `<button class="bt vaz" data-a="comecarcurto" data-v="${v}:${m}">${m} minutos</button>`).join('')}</div>`),
+  comecarcurto:v => { const [t, m] = v.split(':'); if (M.S.sessao) return avisar('Termine ou descarte o treino aberto antes.'); comecar(t, +m); },
   retomar:() => { ligarSom(); ir('sessao'); acesa(); },
   feita:() => { ligarSom(); registrar(false); acesa(); },
   pular:() => registrar(true),
@@ -131,7 +139,7 @@ const acoes = {
   voltar:() => { M.S.sessao.desc = null; salvar(); desenhar(true); },
   mais:v => { const q = M.S.sessao.desc; q.fim += v*1000; q.tot = Math.max(q.tot + +v, 1); salvar(); relogio(); },
   kg:v => passo('#ikg', 'kg', v), rep:v => passo('#irep', 'reps', v),
-  trocar:v => { const z = M.S.sessao, [t, l] = v.split('-'), o = TREINOS[z.t].tri[t].ex[l], at = z.troca[v] || o, ops = [...new Set([o, ...EX[o].t, ...EX[at].t])].filter(x => x !== at); folha(`<h2>Trocar ${EX[at].n.toLowerCase()}</h2><div>${ops.map(x => `<button class="op" data-a="trocou" data-v="${v}:${x}"><b>${EX[x].n}</b><small>${EX[x].d}</small></button>`).join('')}</div>`); },
+  trocar:v => { const z = M.S.sessao, [t, l] = v.split('-'), X = daSessao(z).tri, o = X[t].ex[l], at = z.troca[v] || o, tri = X[t].ex.map((e, j) => z.troca[`${t}-${j}`] || e).filter((_, j) => j !== +l), ops = [...new Set([o, ...opcoesTroca(EX, o, C, { tri, treino:X.flatMap(x => x.ex) }).map(x => x.e)])].filter(x => x !== at).slice(0, 6); folha(`<h2>Trocar ${EX[at].n.toLowerCase()}</h2><p>Vale só para hoje. Para mudar o plano, use Ajustar treino.</p><div>${ops.map(x => `<button class="op" data-a="trocou" data-v="${v}:${x}"><b>${EX[x].n}</b><small>${EX[x].d}</small></button>`).join('')}</div>`); },
   trocou:v => { const z = M.S.sessao, [k, e] = v.split(':'); z.troca[k] = e; z.kg = z.reps = null; salvar(); fechar(); desenhar(); },
   sair:() => folha(`<h2>Sair do treino?</h2><button class="bt esc" data-a="pausar">Pausar e voltar depois</button>${M.S.sessao.log.some(x => x.reps) ? '<button class="bt vaz" data-a="encerrar">Encerrar e salvar o que fiz</button>' : ''}<button class="lk" data-a="descartar">Descartar este treino</button>`),
   pausar:() => { fechar(); apagar(); ui.dia = hoje(); ir('hoje'); },
@@ -142,7 +150,7 @@ const acoes = {
   apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As cargas registradas nele também somem.</p><button class="bt esc" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
   apagartreinoja:v => { M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
   exportar, importar:() => $('#arq').click(),
-  restaurar:() => { M.S = copia; copia = null; salvar(); fechar(); desenhar(true); avisar('Cópia restaurada.'); },
+  restaurar:() => { M.S = copia; copia = null; aplicar(M.S.cfg); salvar(); fechar(); desenhar(true); avisar('Cópia restaurada.'); },
 };
 document.addEventListener('click', e => {
   if (e.target === $('#folha')) return fechar();
@@ -155,8 +163,7 @@ document.addEventListener('focusin', e => { if (e.target.matches?.('.passo input
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c;
   if (c === 'ex') { ui.ex = t.value; desenhar(); }
-  if (c === 'longo') { M.S.longo = +t.value; salvar(); desenhar(); }
-  if (c === 'prova' && dia(t.value)) { M.S.prova = t.value; salvar(); avisar(`Plano refeito para a prova em ${dataCurta(M.S.prova)}.`); }
+  if (t.id === 'arqsaude' && t.files[0]) { const f = t.files[0]; acoesAjuste.lerSaude(f).finally(() => { t.value = ''; }); }
   if (t.id === 'arq' && t.files[0]) {
     try {
       copia = validar(JSON.parse(await t.files[0].text()));
@@ -166,7 +173,7 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('submit', e => {
-  e.preventDefault(); const f = new FormData(e.target), v = k => R.lerNum(f.get(k) || '');
+  e.preventDefault(); if (enviarAjuste(e.target)) return; const f = new FormData(e.target), v = k => R.lerNum(f.get(k) || '');
   if (e.target.dataset.f === 'peso') {
     const kg = v('kg'), cm = v('cm');
     if (kg === null && cm === null) return avisar('Preencha o peso ou a cintura.');
@@ -180,7 +187,7 @@ document.addEventListener('submit', e => {
     if (!km || km <= 0 || km > 100) return erroFolha('Confira a distância.');
     if (seg/km < 150 || seg/km > 1200) return erroFolha('Confira o tempo: o ritmo ficou fora do possível.');
     if (!dia(d) || d > hoje()) return erroFolha('Escolha um dia que já passou.');
-    guardar(M.S.corridas, { d, km, seg:Math.round(seg) }); salvar(); fechar(); desenhar(); avisar(`${R.num(km,2)} km a ${R.ritmo(seg/km)} por km.`);
+    const ja = corridaFeita(d); guardar(M.S.corridas, { ...(ja?.fc ? { fc:ja.fc, fcmax:ja.fcmax } : {}), d, km, seg:Math.round(seg) }); salvar(); fechar(); desenhar(); avisar(`${R.num(km,2)} km a ${R.ritmo(seg/km)} por km.`);
   }
 });
 // O aviso comum fica atrás da folha aberta, então o erro do formulário aparece dentro dela.
@@ -189,11 +196,12 @@ function erroFolha(t) { let p = $('#folha .erro'); if (!p) { p = document.create
 let diaAtual = hoje();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  acesa(); if (hoje() !== diaAtual) { diaAtual = ui.dia = hoje(); desenhar(); } relogio();
+  colarDepois(); acesa(); if (hoje() !== diaAtual) { diaAtual = ui.dia = hoje(); desenhar(); } relogio();
 });
 let largura = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== largura) { largura = innerWidth; if (ui.aba === 'evolucao') desenhar(); } });
 
+acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar });
 desenhar();
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

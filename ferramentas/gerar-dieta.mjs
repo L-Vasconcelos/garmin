@@ -2,12 +2,16 @@
 // e confere TODAS as combinações possíveis de refeições no dia.
 // Uso: node ferramentas/gerar-dieta.mjs
 import { writeFileSync } from 'node:fs';
+import { PARTES, GRUPO, porcao, soma as somar } from '../app/porcoes.js';
 
 // Por 100 g: [kcal, proteína, gordura, carboidrato]. f: 'TACO' (4ª ed., NEPA/UNICAMP) ou 'rótulo' (média de embalagem/USDA).
 // passo/min/max em gramas. med: medida caseira [gramas, singular, plural].
 const A = {
   arroz:   { n:'Arroz branco cozido', v:[128,2.5,.2,28.1], f:'TACO', med:[25,'colher de sopa','colheres de sopa'] },
   feijao:  { n:'Feijão carioca cozido', v:[76,4.8,.5,13.6], f:'TACO', med:[90,'concha','conchas'] },
+  feijaop: { n:'Feijão preto cozido', v:[77,4.5,.5,14], f:'TACO', med:[90,'concha','conchas'] },
+  lentilha:{ n:'Lentilha cozida', v:[93,6.3,.5,16.3], f:'TACO', med:[90,'concha','conchas'] },
+  tangerina:{ n:'Tangerina poncã', v:[38,.8,.1,9.6], f:'TACO', med:[135,'tangerina','tangerinas'] },
   macarrao:{ n:'Macarrão cozido', v:[158,5.8,.9,30.9], f:'rótulo', med:[110,'pegador','pegadores'] },
   batata:  { n:'Batata inglesa cozida', v:[52,1.2,0,11.9], f:'TACO', med:[140,'batata média','batatas médias'] },
   bdoce:   { n:'Batata-doce cozida', v:[77,.6,.1,18.4], f:'TACO', med:[70,'fatia grossa','fatias grossas'] },
@@ -43,8 +47,6 @@ const PERFIS = {
   treino:   { kcal:2350, p:170, g:68, c:265 },
   longo:    { kcal:2550, p:170, g:68, c:315 },
 };
-// parte do dia em cada refeição: [proteína, gordura, carboidrato]
-const PARTE = { cafe:[.22,.32,.24], almoco:[.31,.25,.31], lanche:[.17,.13,.19], jantar:[.30,.30,.26] };
 // item: [alimento, passo, min, max]
 const MENU = {
   cafe: [
@@ -63,6 +65,7 @@ const MENU = {
     { id:'l1', n:'Whey, banana e aveia', i:[['whey',5,20,40],['banana',35,70,140],['aveia',5,10,50],['amendoim',5,0,20]] },
     { id:'l2', n:'Sanduíche de atum', i:[['paoint',25,25,125],['atum',10,50,110],['maca',65,65,130]] },
     { id:'l3', n:'Iogurte, fruta e castanha', i:[['iogurte',170,170,170],['whey',5,15,30],['banana',35,70,140],['castanha',4,4,12],['aveia',5,0,50]] },
+    { id:'l4', n:'Sanduíche de frango', i:[['paoint',25,25,125],['frango',10,40,120],['maca',65,65,130],['amendoim',5,0,15]] },
   ],
   jantar: [
     { id:'j1', n:'Frango com batata-doce', i:[['frango',10,90,200],['bdoce',10,80,420],['legumes',150,150,150],['azeite',4,4,24]] },
@@ -71,39 +74,12 @@ const MENU = {
     { id:'j4', n:'Sanduíche de patinho', i:[['pao',25,25,125],['patinho',10,80,180],['minas',15,0,45],['salada',100,100,100],['azeite',4,0,12]] },
   ],
 };
-const soma = (itens, q) => itens.reduce((s, it, k) => A[it[0]].v.map((x, j) => s[j] + x * q[k] / 100), [0,0,0,0]);
-function ajustar(itens, alvo) {
-  const [P, G, C] = alvo, K = 4 * P + 9 * G + 4 * C;
-  const erro = q => { const s = soma(itens, q);
-    return 3*((s[0]-K)/K)**2 + 2*((s[1]-P)/P)**2 + .35*((s[2]-G)/G)**2 + .6*((s[3]-C)/C)**2; };
-  let melhor = null;
-  for (let r = 0; r < 60; r++) {
-    let q = itens.map(([, p, a, b]) => a + p * Math.floor(((r * 7919 + a * 31 + p) % 101) / 101 * ((b - a) / p + 1)));
-    q = q.map((x, k) => Math.min(x, itens[k][3]));
-    for (let mudou = true; mudou;) {
-      mudou = false; let e0 = erro(q), top = null;
-      const mov = []; itens.forEach((it, k) => { for (const d of [-it[1], it[1]]) mov.push([[k, d]]); });
-      itens.forEach((a, i) => itens.forEach((b, j) => { if (j > i) for (const s of [-1, 1]) for (const t of [-1, 1]) mov.push([[i, s*a[1]], [j, t*b[1]]]); }));
-      for (const m of mov) { const n = q.slice(); let ok = true;
-        for (const [k, d] of m) { n[k] += d; if (n[k] < itens[k][2] || n[k] > itens[k][3]) ok = false; }
-        if (ok) { const e = erro(n); if (e < e0 - 1e-9) { e0 = e; top = n; } } }
-      if (top) { q = top; mudou = true; }
-    }
-    if (!melhor || erro(q) < erro(melhor)) melhor = q;
-  }
-  return melhor;
-}
-const CARBO = new Set(['arroz','macarrao','batata','bdoce','mandioca','pao','paoint','goma','cuscuz','aveia','banana','mamao','laranja','maca']);
+const soma = (itens, q) => somar(itens.map(i => i[0]), q, A);
 const saida = {};
 for (const [ref, ops] of Object.entries(MENU)) saida[ref] = ops.map(op => {
   const q = {};
-  // No plano ideal a proteína é a mesma todo dia: só a fonte de carboidrato muda entre descanso, treino e longo.
-  for (const pf of ['apertada','mediana','treino','descanso','longo']) { const m = PERFIS[pf];
-    const itens = pf === 'descanso' || pf === 'longo'
-      ? op.i.map((x, k) => CARBO.has(x[0]) ? [x[0], x[1], pf === 'longo' ? q.treino[k] : x[2], pf === 'descanso' ? q.treino[k] : x[3]] : [x[0], x[1], q.treino[k], q.treino[k]])
-      : op.i;
-    q[pf] = ajustar(itens, [m.p*PARTE[ref][0], m.g*PARTE[ref][1], m.c*PARTE[ref][2]]); }
-  return { id: op.id, n: op.n, i: op.i.map(x => x[0]), q };
+  for (const pf of ['apertada','mediana','treino','descanso','longo']) q[pf] = porcao(op.i, pf, PERFIS, PARTES[4][ref], A, x => GRUPO[x], q.treino);
+  return { id: op.id, n: op.n, i: op.i.map(x => x[0]), f: op.i.map(x => x.slice(1)), q };
 });
 let falhas = 0;
 for (const [pf, m] of Object.entries(PERFIS)) {

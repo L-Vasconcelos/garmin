@@ -1,0 +1,90 @@
+// Assistente: entende um pedido em texto livre e responde com as mesmas operações dos botões.
+// Ele nunca grava nada. As mudanças rodam em uma cópia dos ajustes e só valem depois que você confere e aplica.
+// A chave da API é sua, fica só neste aparelho (fora da cópia de segurança) e vai apenas para api.anthropic.com.
+import * as P from './plano.js';
+import { OPS, LETRAS, comparar, avisos, Recusa, hora } from './ajustes.js';
+
+const CH = 'raia.chave', MO = 'raia.modelo';
+export const MODELOS = { 'claude-opus-5-5':'Opus 5.5, entende melhor', 'claude-sonnet-5-5':'Sonnet 5.5, intermediário', 'claude-haiku-5-5':'Haiku 5.5, o mais barato' };
+export const chave = { ler:() => localStorage.getItem(CH) || '', por:v => v ? localStorage.setItem(CH, v) : localStorage.removeItem(CH) };
+export const modelo = { ler:() => MODELOS[localStorage.getItem(MO)] ? localStorage.getItem(MO) : 'claude-opus-5-5', por:v => localStorage.setItem(MO, v) };
+
+const campo = v => {
+  if (typeof v === 'string') { const o = v.startsWith('?'), t = v.replace(/^\?/, ''); return [/^lista de números/.test(t) ? { type:'array', items:{ type:'integer' } } : /^lista/.test(t) ? { type:'array', items:{ type:'string' }, description:t } : /^(número|segundos)/.test(t) ? { type:'number', description:t } : /^verdadeiro/.test(t) ? { type:'boolean', description:t } : { type:'string', ...(t ? { description:t } : {}) }, o]; }
+  const o = v.includes('?'), l = v.filter(x => x !== '?'); return Array.isArray(l[0]) ? [{ type:'array', items:{ type:'string', enum:l[0] } }, o] : [typeof l[0] === 'number' ? { type:'number', enum:l } : { type:'string', enum:l }, o];
+};
+export const FERRAMENTAS = Object.entries(OPS).map(([name, o]) => {
+  const properties = {}, required = []; for (const [k, v] of Object.entries(o.p)) { const [s, op] = campo(v); properties[k] = s; if (!op) required.push(k); }
+  return { name, description:o.d, input_schema:{ type:'object', properties, required, additionalProperties:false } };
+});
+
+const SISTEMA = `Você é o assistente de ajustes do Raia, um app de treino em trincas (três exercícios seguidos, sem descanso entre eles), corrida e dieta. A pessoa escreve o que quer mudar e você traduz em chamadas de ferramenta.
+
+Como trabalhar:
+- Use as ferramentas para toda mudança. O app confere as regras, recalcula o resto e mostra antes e depois; a pessoa decide se aplica. Você só propõe, então não diga que a mudança já foi feita.
+- Faça só o que foi pedido. Se a ferramenta devolver um aviso que pesa, conte em uma frase. Se ela recusar, tente outra saída dentro do mesmo pedido ou explique o motivo.
+- Se faltar uma informação que muda o resultado, pergunte em uma frase em vez de adivinhar. Se o pedido for uma pergunta sobre o plano, responda sem usar ferramenta.
+- Mantenha nas listas completas (poupar, nao_como) o que já estava marcado, a menos que a pessoa peça para tirar.
+- Em uma trinca, os três exercícios devem trabalhar músculos diferentes. Tiros e longão não devem cair em dias seguidos nem no dia do treino de perna pesado.
+- Dor: use poupar. Dor forte, inchaço, dor no peito, tontura ou falta de ar: diga para parar e procurar atendimento, sem propor treino.
+- Não passe de 400 kcal de corte além da dieta, não indique remédios nem hormônios e não faça diagnóstico.
+
+Responda em português do Brasil, em até três frases simples, sem listas, sem markdown e sem emojis.`;
+
+export function contexto(c, extra = {}) {
+  const X = P.montar(c), ids = l => l.map(([k, x]) => `${k}=${x.n}`).join('; ');
+  return [`Hoje: ${extra.hoje}, ${P.DIAS[new Date(extra.hoje+'T12:00').getDay()].toLowerCase()}. ${extra.semana || ''}`,
+    ...LETRAS.map(t => `Treino ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `trinca ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} voltas, ${x.desc}s`).join(' | ')}`),
+    `Dias (0 domingo a 6 sábado): ${JSON.stringify(c.dias)}; treino D ${c.dfixo ? 'fixo' : 'opcional'}`,
+    `Séries por músculo na semana: ${Object.entries(P.series(X, c)).map(([k, v]) => `${k} ${v}`).join(', ')}`,
+    `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
+    `Prova: ${c.km} km em ${c.prova}. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,
+    `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Km por semana: ${X.SEMANAS.slice(0,9).map(P.kmSemana).join(', ')}`,
+    `Dieta: ${c.plano}, ajuste ${c.kcal} kcal, metas ${Object.entries(X.METAS).map(([k, m]) => `${k} ${m.kcal} kcal ${m.p} g prot`).join('; ')}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,
+    `Horários: ${Object.entries(c.horas).map(([k, v]) => `${k} ${hora(v)}`).join(', ')}`,
+    `Pratos: ${X.REFS.map(r => `${r}: ${X.CARDAPIO[r].map(o => `${o.id}=${o.n} (${o.i.join(',')})`).join('; ')}`).join(' || ')}`,
+    `Exercícios: ${Object.entries(X.EX).map(([k, e]) => `${k}=${e.n}/${e.m}/${e.q}`).join('; ')}`, `Alimentos: ${ids(Object.entries(X.ALIMENTOS))}`, `Suplementos: ${X.SUPLEMENTOS.map(s => `${s.id}=${s.n}`).join('; ')}`,
+    extra.tendencia != null ? `Tendência do peso: ${extra.tendencia.toFixed(2)} kg por semana` : ''].filter(Boolean).join('\n');
+}
+
+const validar = (nome, p) => {
+  const f = FERRAMENTAS.find(x => x.name === nome); if (!f) return 'ferramenta desconhecida'; if (!p || typeof p !== 'object') return 'parâmetros inválidos'; const s = f.input_schema;
+  for (const k of s.required) if (p[k] === undefined) return `faltou ${k}`;
+  for (const [k, v] of Object.entries(p)) { const t = s.properties[k]; if (!t) return `${k} não existe`; if (v === null) continue; if (t.type === 'array' ? !Array.isArray(v) : t.type === 'integer' ? !Number.isInteger(v) : typeof v !== t.type) return `${k} deveria ser ${t.type}`; if (t.enum && !t.enum.includes(v)) return `${k} deve ser um de: ${t.enum.join(', ')}`; }
+  return null;
+};
+export class Falha extends Error {}
+// conversa: mensagens anteriores desta mesma conversa, para responder a uma pergunta do assistente.
+export async function perguntar(texto, c0, extra, conversa = [], criar = null) {
+  const { default:Anthropic } = criar ? { default:null } : await import('./vendor/anthropic.js');
+  const mod = modelo.ler(), cli = criar ? criar() : new Anthropic({ apiKey:chave.ler(), dangerouslyAllowBrowser:true, timeout:90e3, maxRetries:1 });
+  const ms = [...conversa, { role:'user', content:`${conversa.length ? '' : `<plano_atual>\n${contexto(c0, extra)}\n</plano_atual>\n\n`}${texto}` }]; let c = structuredClone(c0), ops = [];
+  try {
+    for (let i = 0; i < 6; i++) {
+      const r = await cli.beta.messages.create({ model:mod, max_tokens:8000, system:SISTEMA, tools:FERRAMENTAS, messages:ms, output_config:{ effort:'low' }, cache_control:{ type:'ephemeral' },
+        // Se o filtro de segurança recusar por engano, a própria API tenta outro modelo. O Haiku não tem esse recurso.
+        ...(mod === 'claude-haiku-5-5' ? {} : { betas:['server-side-fallback-2026-07-01'], fallbacks:'default' }) });
+      if (r.stop_reason === 'refusal') throw new Falha('O assistente não quis responder a esse pedido. Tente escrever de outro jeito ou use os botões.');
+      if (r.stop_reason === 'max_tokens') throw new Falha('A resposta ficou longa demais. Peça uma mudança de cada vez.');
+      ms.push({ role:'assistant', content:r.content });
+      const usos = r.content.filter(b => b.type === 'tool_use');
+      if (!usos.length) return { texto:r.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim(), c, ops, conversa:ms };
+      ms.push({ role:'user', content:usos.map(u => {
+        const erro = validar(u.name, u.input); if (erro) return { type:'tool_result', tool_use_id:u.id, is_error:true, content:erro };
+        try { const n = structuredClone(c); OPS[u.name].f(n, u.input); const d = P.arrumar(n), m = comparar(c, d), a = avisos(d, c, extra.hoje); c = d; if (m.length) ops.push({ op:u.name, p:u.input });
+          return { type:'tool_result', tool_use_id:u.id, content:(m.length ? 'Proposta montada: ' + m.slice(0,30).map(x => `${x.onde}: ${x.de} -> ${x.para}`).join('; ') : 'Nada mudou: o plano já está assim.') + (a.length ? ` Avisos: ${a.join(' ')}` : '') }; }
+        catch (e) { return { type:'tool_result', tool_use_id:u.id, is_error:true, content:e instanceof Recusa ? e.message : 'Não consegui aplicar com esses parâmetros.' }; }
+      }) });
+    }
+    throw new Falha('O pedido ficou complexo demais. Peça uma mudança de cada vez.');
+  } catch (e) {
+    if (e instanceof Falha || !Anthropic) throw e;
+    if (e instanceof Anthropic.AuthenticationError) throw new Falha('A chave não foi aceita. Confira se copiou inteira.');
+    if (e instanceof Anthropic.PermissionDeniedError) throw new Falha('Essa chave não tem permissão para usar este modelo.');
+    if (e instanceof Anthropic.RateLimitError) throw new Falha('Muitos pedidos agora. Espere um minuto e tente de novo.');
+    if (e instanceof Anthropic.BadRequestError) throw new Falha(/credit|billing/i.test(e.message) ? 'A conta da API está sem crédito.' : 'A API recusou o pedido. Tente escrever de outro jeito.');
+    if (e instanceof Anthropic.APIConnectionError) throw new Falha('Sem conexão com o assistente. Os botões continuam funcionando.');
+    if (e instanceof Anthropic.APIError) throw new Falha('O assistente está fora do ar agora. Tente mais tarde ou use os botões.');
+    throw new Falha('Algo deu errado com o assistente. Use os botões por enquanto.');
+  }
+}

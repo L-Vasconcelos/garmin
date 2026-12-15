@@ -1,19 +1,24 @@
 // Estado e telas. As ações ficam em app.js.
-import { EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE } from './dados-treino.js';
+import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, REFS_DIA, DIAS, PADRAO, aplicar, arrumar, voltas, kmSemana, previsao } from './plano.js';
 import * as R from './regras.js';
+import { hora, calibrar, relogio, LETRAS } from './ajustes.js';
 
 // ---------- estado ----------
 const CHAVE = 'raia.v1';
-export const VAZIO = { v:1, prova:'2027-02-28', longo:6, plano:'ideal', pesos:[], cinturas:[], treinos:[], corridas:[], dias:{}, opc:{}, sessao:null, backup:null };
+export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], dias:{}, opc:{}, sessao:null, backup:null };
 const ler = () => { try { return { ...structuredClone(VAZIO), ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return structuredClone(VAZIO); } };
-export const M = { S:ler() };
+// Versões antigas guardavam prova, dia do longão e dieta soltos; aqui eles entram nos ajustes.
+export const migrar = S => { if (!S.cfg) S.cfg = { prova:S.prova, plano:S.plano, dias:{ ...PADRAO.dias, ...(S.longo === 0 ? { g:0 } : {}) } }; S.cfg = arrumar(S.cfg); delete S.prova; delete S.longo; delete S.plano; return S; };
+export const M = { S:migrar(ler()) };
+aplicar(M.S.cfg);
+// Grava ajustes novos e guarda os antigos para desfazer.
+export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, antes:S.cfg }, ...S.hist].slice(0, 15); S.cfg = arrumar(c); aplicar(S.cfg); salvar(); }
 export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); } catch { avisar('Não consegui salvar. Veja se o iPhone está sem espaço ou se a aba é privada.'); } };
 export const hoje = () => R.iso(new Date());
-export const ui = { aba:'hoje', dia:hoje(), treino:null, ex:null };
+export const ui = { aba:'hoje', dia:hoje(), treino:null, ex:null, parte:'treino', volta:'hoje' };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const DIAS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const CURTO = ['dom','seg','ter','qua','qui','sex','sáb'];
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 export const dataCurta = s => { const d = R.data(s); return `${d.getDate()} ${MES[d.getMonth()]}`; };
@@ -30,11 +35,11 @@ export const ABAS = {
 export const REF = { cafe:'Café da manhã', almoco:'Almoço', lanche:'Lanche', jantar:'Jantar' };
 export const doDia = d => M.S.dias[d] ||= { ref:{}, sup:{}, opc:{} };
 const verDia = d => M.S.dias[d] || { ref:{}, sup:{}, opc:{} };
-export const ag = d => R.agenda(d, M.S.prova, M.S.longo);
-export const perfil = d => R.perfilDieta(M.S.plano, ag(d));
+export const ag = d => R.agenda(d, C.prova, C.dias, C.dfixo);
+export const perfil = d => R.perfilDieta(C.plano, ag(d));
 export const prato = (d, ref) => R.refeicao(ref, verDia(d).opc[ref] || M.S.opc[ref], perfil(d));
 // Um treino vale pela semana: o A de segunda feito na terça conta como feito.
-const treinoFeito = (d, t) => { const s = R.segunda(d), f = R.somaDias(s, 6); return M.S.treinos.some(x => x.t === t && x.d >= s && x.d <= f); };
+export const treinoFeito = (d, t) => { const s = R.segunda(d), f = R.somaDias(s, 6); return M.S.treinos.some(x => x.t === t && x.d >= s && x.d <= f); };
 export const corridaFeita = d => M.S.corridas.find(x => x.d === d);
 const faixaRitmo = r => RITMOS[r].f.map(R.ritmo).join(' a ');
 export const unidade = e => ({ kg:'kg', hal:'kg cada', corpo:'', s:'' }[e.u]);
@@ -67,26 +72,28 @@ const marcar = (on, a, v, rot) => `<button class="ck" role="checkbox" aria-check
 
 // ---------- hoje ----------
 export function telaHoje() {
-  const S = M.S, d = ui.dia, a = ag(d), s = a.semana, dw = R.data(d).getDay(), falta = R.diff(hoje(), S.prova), reg = verDia(d);
-  const seg = R.segunda(d), fr = Math.max(0, Math.min(1, 1 - R.diff(d, S.prova)/70));
+  const S = M.S, d = ui.dia, a = ag(d), s = a.semana, dw = R.data(d).getDay(), falta = R.diff(hoje(), C.prova), reg = verDia(d);
+  const seg = R.segunda(d), fr = Math.max(0, Math.min(1, 1 - R.diff(d, C.prova)/70));
   const semana = [0,1,2,3,4,5,6].map(i => {
     const x = R.somaDias(seg, i), w = R.data(x).getDay(), b = ag(x), txt = b.treino || (b.corrida ? R.num(b.corrida.km) : '–');
-    const ok = b.treino ? treinoFeito(x, b.treino) : b.corrida ? !!corridaFeita(x) : null;
-    const rot = `${DIAS[w]}, ${b.treino ? 'treino '+b.treino : b.corrida ? 'corrida de '+txt+' km' : 'descanso'}${ok ? ', feito' : ''}`;
+    const ok = b.treino || b.corrida ? (!b.treino || treinoFeito(x, b.treino)) && (!b.corrida || !!corridaFeita(x)) : null;
+    const rot = `${DIAS[w]}, ${[b.treino && 'treino '+b.treino, b.corrida && 'corrida de '+R.num(b.corrida.km)+' km'].filter(Boolean).join(' e ') || 'descanso'}${ok ? ', feito' : ''}`;
     return `<button data-a="dia" data-v="${x}" aria-pressed="${x===d}" aria-label="${rot}">${x===hoje() ? 'hoje' : CURTO[w]}<b>${txt}</b><i class="${ok===null ? 'no' : ok ? 'ok' : ''}"></i></button>`;
   }).join('');
-  const cedo = a.corrida && (a.corrida.tipo==='g' || a.corrida.tipo==='prova'), it = [], ult = S.pesos.at(-1);
-  if (d === hoje() && (!ult || R.diff(ult.d, d) >= 2)) it.push({ h:'Ao acordar', t:'Pesar', s:'Em jejum, depois do banheiro', a:'irpeso', ca:'irpeso' });
-  it.push({ h:'Ao acordar', t:'Suplementos', s:'Creatina, multivitamínico e o shot', a:'comida', v:'suplementos', ck:reg.sup.creatina && reg.sup.multi, ca:'supl' });
-  const ref = (r, h) => { const p = prato(d, r); it.push({ h, t:REF[r], s:`${p.n}, ${R.num(p.kcal,0)} kcal`, a:'comida', v:r, ck:reg.ref[r], ca:'ref' }); };
-  const corre = h => { if (a.corrida) it.push({ h, t:a.corrida.tipo==='prova' ? 'Prova' : `${a.corrida.n}, ${R.num(a.corrida.km)} km`, s:`${RITMOS[a.corrida.r].n}: ${faixaRitmo(a.corrida.r)} por km${cedo ? '. Coma uma banana antes' : ''}`, a:'corridas', ck:corridaFeita(d), ca:'regcorrida' }); };
-  if (cedo) corre('7h');
-  ref('cafe', cedo ? '9h' : dw%6 ? '7h' : '8h30');
-  if (a.treino) it.push({ h:'12h', t:`Treino ${a.treino}`, s:`${TREINOS[a.treino].foco}`, a:'vertreino', v:a.treino, ck:treinoFeito(d, a.treino), ca:'vertreino' });
-  ref('almoco', '13h'); ref('lanche', '16h30');
-  if (!cedo) corre('19h');
-  ref('jantar', a.corrida && !cedo ? '20h30' : '20h');
-  const comidos = Object.keys(REF).filter(r => reg.ref[r]).map(r => prato(d, r)), m = R.meta(perfil(d)), sm = k => comidos.reduce((x, p) => x+p[k], 0);
+  const H = C.horas, longe = a.corrida && (a.corrida.tipo==='g' || a.corrida.tipo==='prova'), hc = longe ? H.longao : H.corrida, cedo = a.corrida && hc < 660, it = [], ult = S.pesos.at(-1), T = {};
+  if (d === hoje() && (!ult || R.diff(ult.d, d) >= 2)) it.push({ o:-2, h:'Ao acordar', t:'Pesar', s:'Em jejum, depois do banheiro', a:'irpeso', ca:'irpeso' });
+  if (SUPLEMENTOS.length) it.push({ o:-1, h:'Ao acordar', t:'Suplementos', s:SUPLEMENTOS.filter(x => x.id !== 'arginina').map(x => x.n).join(', '), a:'comida', v:'suplementos', ck:SUPLEMENTOS.filter(x => x.id !== 'arginina').every(x => reg.sup[x.id]), ca:'supl' });
+  // Horários da rotina, empurrados quando o treino ou a corrida caem em cima da refeição.
+  for (const r of REFS_DIA) T[r] = H[r];
+  if (cedo) T.cafe = Math.max(T.cafe, hc+120); else if (dw%6 === 0) T.cafe += 90;
+  if (a.treino && Math.abs(H.treino-T.almoco) < 90) T.almoco = H.treino+60;
+  if (a.treino && Math.abs(H.treino-T.jantar) < 90) T.jantar = H.treino+75;
+  if (a.corrida && !cedo && T.jantar > hc-90 && T.jantar < hc+90) T.jantar = hc+90;
+  for (const r of REFS_DIA) { const p = prato(d, r); it.push({ o:T[r], h:hora(T[r]), t:REF[r], s:`${p.n}, ${R.num(p.kcal,0)} kcal`, a:'comida', v:r, ck:reg.ref[r], ca:'ref' }); }
+  if (a.treino) it.push({ o:H.treino, h:hora(H.treino), t:`Treino ${a.treino}`, s:TREINOS[a.treino].foco, a:'vertreino', v:a.treino, ck:treinoFeito(d, a.treino), ca:'vertreino' });
+  if (a.corrida) it.push({ o:hc, h:hora(hc), t:a.corrida.tipo==='prova' ? 'Prova' : `${a.corrida.n}, ${R.num(a.corrida.km)} km`, s:`${RITMOS[a.corrida.r].n}: ${faixaRitmo(a.corrida.r)} por km${cedo ? '. Coma uma banana antes' : ''}`, a:'corridas', ck:corridaFeita(d), ca:'regcorrida' });
+  it.sort((x, y) => x.o-y.o);
+  const comidos = REFS_DIA.filter(r => reg.ref[r]).map(r => prato(d, r)), m = R.meta(perfil(d)), sm = k => comidos.reduce((x, p) => x+p[k], 0);
   return `<div class="m topo"><h1>${d===hoje() ? DIAS[dw] : `${CURTO[dw]}, ${dataCurta(d)}`}</h1>${d===hoje() ? `<span>${dataCurta(d)}</span>` : `<button class="lk" data-a="dia" data-v="${hoje()}">Voltar a hoje</button>`}</div>
   ${S.sessao ? `<div class="m" style="margin-top:16px"><button class="bt" data-a="retomar">Continuar o treino ${S.sessao.t}</button></div>` : ''}
   <div style="padding:0 12px">${falta >= 0 ? pista(fr, falta, falta===1 ? 'dia para a prova' : falta===0 ? 'dias: é hoje' : 'dias para a prova', Math.max(0, s.w), `${s.rotulo}. Faltam ${falta} dias para a prova.`) : pista(1, '10', 'semanas completas', '10', 'Plano de 10 semanas completo')}</div>
@@ -94,7 +101,7 @@ export function telaHoje() {
   <div class="dias">${semana}</div>
   <ol class="dia">${it.map(x => `<li class="${x.ck ? 'feito' : ''}"><div class="ra">${marcar(x.ck, x.ca, x.v||'', 'Marcar '+x.t)}</div><div class="co"><button data-a="${x.a}" data-v="${x.v||''}"><h3>${esc(x.t)}</h3><small>${esc(x.s)}</small></button><small>${x.h}</small></div></li>`).join('')}</ol>
   <div class="placar"><div><b class="gr">${R.num(sm('kcal'),0)}</b><span>de ${R.num(m.kcal,0)} kcal</span></div><div><b class="gr">${R.num(sm('p'),0)} g</b><span>de ${m.p} g de proteína</span></div></div>
-  ${a.extra ? `<p class="m sub">Sobrou energia e o sono está em dia? Dá para fazer o treino extra no almoço.</p><div class="m"><button class="lk" data-a="vertreino" data-v="D">Ver treino extra</button></div>` : ''}
+  ${a.extra && !a.treino ? `<p class="m sub">Sobrou energia e o sono está em dia? Dá para fazer o treino extra no almoço.</p><div class="m"><button class="lk" data-a="vertreino" data-v="D">Ver treino extra</button></div>` : ''}
   ${!a.treino && !a.corrida ? '<p class="m sub">Hoje é descanso. Uma caminhada de 30 minutos ajuda a soltar a perna e gasta um pouco mais.</p>' : ''}`;
 }
 
@@ -102,30 +109,34 @@ export function telaHoje() {
 const ordemTreino = () => {
   const a = ag(hoje()), seg = R.segunda(hoje());
   if (a.treino && !treinoFeito(hoje(), a.treino)) return a.treino;
-  return ['A','B','C'].find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || 'A';
+  return LETRAS.filter(t => C.dias[t] !== null && (t !== 'D' || C.dfixo)).find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || 'A';
 };
+const voltasTexto = (tri, v) => { const n = tri.map(x => voltas(x, v)); return new Set(n).size === 1 ? `${n[0]} voltas em cada trinca` : `Voltas por trinca: ${n.join(', ')}`; };
 export function telaTreino() {
-  const S = M.S, t = ui.treino || ordemTreino(), T = TREINOS[t], s = ag(hoje()).semana, v = s.v, seg = R.segunda(hoje());
+  const S = M.S, t = ui.treino || ordemTreino(), T = TREINOS[t], s = ag(hoje()).semana, v = s.v, seg = R.segunda(hoje()); ui.mostrado = t;
   const linha = (e, j) => {
     const E = EX[e], g = R.sugestao(S.treinos, e);
     const nota = g.sobe ? `Subir para ${R.num(g.kg)} ${unidade(E)}` : g.kg ? `Última carga: ${R.num(g.kg)} ${unidade(E)}` : 'Ver como fazer';
     return `<button class="raia" data-a="ver" data-v="${e}"><span class="num">${j+1}</span><span><h3>${E.n}</h3><small>${nota}</small></span><span class="fx">${E.r.join('–')}${E.u==='s' ? ' s' : ''}</span></button>`;
   };
   return `<h1 class="m">Treino ${T.extra ? 'extra' : t}</h1>
-  <div class="letras">${Object.entries(TREINOS).map(([k, x]) => `<button data-a="vertreino" data-v="${k}" aria-pressed="${k===t}" aria-label="${x.n}">${S.treinos.some(y => y.t===k && y.d>=seg) ? 'feito' : x.extra ? 'extra' : x.dia.slice(0,3).toLowerCase()}<b>${x.extra ? '+' : k}</b></button>`).join('')}</div>
-  <p class="m" style="margin-top:16px"><strong>${T.foco}.</strong> ${v} voltas em cada trinca, cerca de ${Math.round(v===2 ? 5 + (T.min-5)*.67 : T.min)} minutos. Pare cada série quando ainda sobrar ${sobra(s.rir)}.</p>
+  <div class="letras">${Object.entries(TREINOS).map(([k, x]) => `<button data-a="vertreino" data-v="${k}" aria-pressed="${k===t}" aria-label="${x.n}">${S.treinos.some(y => y.t===k && y.d>=seg) ? 'feito' : x.extra ? 'extra' : C.dias[k]===null ? 'sem dia' : CURTO[C.dias[k]]}<b>${x.extra ? '+' : k}</b></button>`).join('')}</div>
+  <p class="m" style="margin-top:16px"><strong>${T.foco}.</strong> ${voltasTexto(T.tri, v)}, cerca de ${Math.round(v===2 ? 5 + (T.min-5)*.67 : T.min)} minutos. Pare cada série quando ainda sobrar ${sobra(s.rir)}.</p>
   <p class="m sub">${AQUECER}</p>
+  <div class="m linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button></div>
   ${T.tri.map((x, i) => `<section class="tri"><header><h2>Trinca ${i+1}</h2><span>${x.onde}<br>Descanso de ${x.desc} s a cada volta</span></header><div class="raias">${x.ex.map(linha).join('')}</div></section>`).join('')}
   <div class="fixo"><button class="bt" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? `Continuar o treino ${S.sessao.t}` : 'Começar treino'}</button></div>`;
 }
 
+// A sessão guarda uma cópia da montagem: mudar o plano no meio não bagunça o treino aberto.
+export const daSessao = z => z.tri ? { tri:z.tri } : TREINOS[z.t];
 export function telaSessao() {
-  const S = M.S, z = S.sessao, T = TREINOS[z.t], p = R.posicao(z.log.length, T.tri, z.voltas);
+  const S = M.S, z = S.sessao, T = daSessao(z), p = R.posicao(z.log.length, T.tri, z.voltas);
   if (z.desc) return telaDescanso(p, T);
   const X = T.tri[p.t], exs = X.ex.map((e, l) => z.troca[`${p.t}-${l}`] || e);
   const linhas = exs.map((e, l) => {
     const E = EX[e], seg = E.u==='s', feitas = z.log.filter(x => x.t===p.t && x.l===l), faixa = `${E.r.join(' a ')} ${seg ? 'segundos' : 'repetições'}`;
-    const cab = `<div class="corre" style="--pr:${feitas.length/z.voltas}"></div><span class="largada gr">${l+1}</span>`;
+    const cab = `<div class="corre" style="--pr:${feitas.length/p.de}"></div><span class="largada gr">${l+1}</span>`;
     const hist = feitas.map(x => x.reps ? (x.kg ? `${R.num(x.kg)} × ${x.reps}` : `${x.reps}${seg ? ' s' : ''}`) : 'pulou').join(', ');
     if (l !== p.l) return `<div class="sr" style="--rec:${l}">${cab}<div><h3>${E.n}</h3><small>${hist || faixa}</small></div></div>`;
     const g = R.sugestao(S.treinos, e), ant = feitas.filter(x => x.reps).at(-1);
@@ -135,22 +146,27 @@ export function telaSessao() {
     <div class="passo"><button data-a="rep" data-v="-${pr}" aria-label="Menos ${pr}">−</button><label><input id="irep" inputmode="numeric" autocomplete="off" value="${reps}" aria-label="${seg ? 'Segundos' : 'Repetições'}"> ${seg ? 'seg' : 'reps'}</label><button data-a="rep" data-v="${pr}" aria-label="Mais ${pr}">+</button></div>
     <div class="linkis"><button class="lk" data-a="ver" data-v="${e}">Como fazer</button><button class="lk" data-a="trocar" data-v="${p.t}-${l}">Trocar</button><button class="lk" data-a="pular">Pular</button></div></div></div>`;
   }).join('');
-  const prox = p.l < 2 ? EX[exs[p.l+1]].n : p.v < z.voltas-1 || p.t < T.tri.length-1 ? 'descanso' : 'fim do treino';
-  return `<div class="sessao"><div class="sbar"><span><span class="gr">Trinca ${p.t+1} de ${T.tri.length}</span><br>Volta ${p.v+1} de ${z.voltas}, <span id="crono"></span></span><span class="linkis">${z.log.length ? '<button class="lk" data-a="desfazer">Desfazer</button>' : ''}<button class="lk" data-a="sair">Sair</button></span></div>
+  const prox = p.l < 2 ? EX[exs[p.l+1]].n : p.v < p.de-1 || p.t < T.tri.length-1 ? 'descanso' : 'fim do treino';
+  return `<div class="sessao"><div class="sbar"><span><span class="gr">Trinca ${p.t+1} de ${T.tri.length}</span><br>Volta ${p.v+1} de ${p.de}, <span id="crono"></span></span><span class="linkis">${z.log.length ? '<button class="lk" data-a="desfazer">Desfazer</button>' : ''}<button class="lk" data-a="sair">Sair</button></span></div>
   <div class="sraias">${linhas}</div><div class="m" style="padding-top:14px"><button class="bt duas" data-a="feita">Série feita<small>A seguir: ${prox}</small></button></div></div>`;
 }
 function telaDescanso(p, T) {
   const X = T.tri[p.t], z = M.S.sessao, e = EX[z.troca[`${p.t}-0`] || X.ex[0]];
   return `<div class="descanso"><div class="sbar"><span class="gr">Descanso</span><button class="lk" data-a="desfazer">Desfazer última</button></div>
   <div style="padding:0 12px">${pista(0, '', '', '', 'Cronômetro de descanso')}</div>
-  <div class="m"><p>${p.v === 0 ? `Próxima trinca: ${X.onde.toLowerCase()}` : `Volta ${p.v+1} de ${z.voltas}`}</p><h2 style="margin-top:6px">${e.n}</h2></div>
+  <div class="m"><p>${p.v === 0 ? `Próxima trinca: ${X.onde.toLowerCase()}` : `Volta ${p.v+1} de ${p.de}`}</p><h2 style="margin-top:6px">${e.n}</h2></div>
   <div class="m"><div class="dupla" style="margin-bottom:10px"><button class="bt vaz" data-a="mais" data-v="-15">−15 s</button><button class="bt vaz" data-a="mais" data-v="15">+15 s</button></div><button class="bt" data-a="voltar">Começar agora</button></div></div>`;
 }
 
 // ---------- corrida ----------
+function metaProva() {
+  const t = RITMOS.prova.f.map(x => relogio(x*C.km)), m = C.marca, p10 = previsao(10, m), km = R.num(C.km);
+  const frente = m[5] && m[10] && m[10] > p10*1.04 ? `Um 5 km em ${relogio(m[5])} aponta para cerca de ${relogio(Math.round(p10/60)*60)} nos 10 km. Se o seu sai em ${relogio(m[10])}, falta resistência, não velocidade. ` : '';
+  return `${frente}Meta realista para os ${km} km: entre ${t[0]} e ${t[1]}.`;
+}
 export function telaCorrida() {
   const S = M.S, s = ag(hoje()).semana, seg = R.segunda(hoje()), dom = R.somaDias(seg, 6);
-  const ds = [0,1,2,3,4,5,6].map(i => R.somaDias(seg, i)).filter(d => ag(d).corrida), tot = w => w.q.km + w.l.km + w.g.km;
+  const ds = [0,1,2,3,4,5,6].map(i => R.somaDias(seg, i)).filter(d => ag(d).corrida), tot = kmSemana;
   const feito = S.corridas.filter(c => c.d>=seg && c.d<=dom).reduce((x,c) => x+c.km, 0), max = Math.max(...SEMANAS.map(tot));
   const c = ds.find(d => !corridaFeita(d) && d >= hoje()) || ds.at(-1), a = c && ag(c).corrida;
   return `<h1 class="m">Corrida</h1><p class="m sub">${s.rotulo}: ${R.num(tot(s))} km no plano${feito ? `, ${R.num(feito)} km feitos` : ''}.</p>
@@ -158,42 +174,44 @@ export function telaCorrida() {
     ${a.p ? `<ol>${a.p.map(x => `<li>${x}</li>`).join('')}</ol>` : `<p style="margin-top:14px">${RITMOS[a.r].d}${a.x ? ` ${a.x}.` : ''}</p>`}
     <p style="margin:12px 0 16px"><strong>${RITMOS[a.r].n}: ${faixaRitmo(a.r)} por km</strong></p><button class="bt esc" data-a="regcorrida" data-v="${c}">${corridaFeita(c) ? 'Ver registro' : 'Registrar corrida'}</button></div>` : ''}
   <div class="m" style="margin-top:8px"><button class="lk" data-a="regcorrida" data-v="">Registrar outra corrida</button></div>
+  <div class="m linkis"><button class="lk" data-a="iphone">Trazer do iPhone</button><button class="lk" data-a="abrirajuste" data-v="corrida">Ajustar corrida</button></div>
   <section class="sec"><h2 class="m">Seus ritmos</h2>${Object.values(RITMOS).map(r => `<div class="rit"><b>${r.n}</b><b>${r.f.map(R.ritmo).join(' – ')}</b><p>${r.d}</p></div>`).join('')}
-  <p class="m sub">Um 5 km em 28 min aponta para cerca de 58 min nos 10 km. Se o seu sai em 1h08, falta resistência, não velocidade. Meta realista para a prova: entre 1h e 1h03.</p></section>
-  <section class="sec"><h2 class="m">Até a prova</h2><div style="border-top:1px solid rgb(255 255 255/.35)">${SEMANAS.map((w, i) => `<div class="lin ${s.w===i+1 ? 'agora' : ''}"><span class="gr">${i+1}</span><span>${w.q.n}<small>${R.num(w.q.km)} + ${R.num(w.l.km)} + ${w.g.prova ? 'prova' : R.num(w.g.km)}</small><div class="barra"><i style="width:${tot(w)/max*100}%"></i></div></span><span class="km">${R.num(tot(w))} km</span></div>`).join('')}</div></section>
-  ${S.corridas.length ? `<section class="sec"><h2 class="m">Suas corridas</h2>${S.corridas.slice(-8).reverse().map(x => `<button class="lin" style="grid-template-columns:60px 1fr auto" data-a="regcorrida" data-v="${x.d}"><span>${dataCurta(x.d)}</span><span>${R.num(x.km,2)} km em ${R.tempo(x.seg)}</span><span class="km">${R.ritmo(x.seg/x.km)}/km</span></button>`).join('')}</section>` : ''}`;
+  <p class="m sub">${metaProva()}</p></section>
+  <section class="sec"><h2 class="m">Até a prova</h2><div style="border-top:1px solid rgb(255 255 255/.35)">${SEMANAS.map((w, i) => `<div class="lin ${s.w===i+1 ? 'agora' : ''}"><span class="gr">${i+1}</span><span>${w.q ? w.q.n : 'Longão'}<small>${[w.q && R.num(w.q.km), w.l && R.num(w.l.km), w.g.prova ? 'prova' : R.num(w.g.km)].filter(Boolean).join(' + ')}</small><div class="barra"><i style="width:${tot(w)/max*100}%"></i></div></span><span class="km">${R.num(tot(w))} km</span></div>`).join('')}</div></section>
+  ${S.corridas.length ? `<section class="sec"><h2 class="m">Suas corridas</h2>${S.corridas.slice(-8).reverse().map(x => `<button class="lin" style="grid-template-columns:60px 1fr auto" data-a="regcorrida" data-v="${x.d}"><span>${dataCurta(x.d)}</span><span>${R.num(x.km,2)} km em ${R.tempo(x.seg)}${x.fc ? `<small>${x.fc} bpm em média</small>` : ''}</span><span class="km">${R.ritmo(x.seg/x.km)}/km</span></button>`).join('')}</section>` : ''}`;
 }
 
 // ---------- comida ----------
 export function telaComida() {
-  const d = ui.dia, pf = perfil(d), P = PLANOS[M.S.plano], reg = verDia(d), tot = Object.keys(REF).map(r => prato(d, r)), sm = k => tot.reduce((x,p) => x+p[k], 0);
+  const d = ui.dia, pf = perfil(d), P = PLANOS[C.plano], reg = verDia(d), tot = REFS_DIA.map(r => prato(d, r)), sm = k => tot.reduce((x,p) => x+p[k], 0);
   const tipo = { descanso:'dia de descanso', treino:'dia de treino', longo:'dia de longão' }[pf];
   return `<h1 class="m">Comida</h1>
-  <div class="planos">${Object.entries(PLANOS).map(([k,x]) => `<button data-a="plano" data-v="${k}" aria-pressed="${k===M.S.plano}">${x.n}</button>`).join('')}</div>
-  <p class="m" style="margin-top:16px"><strong>${P.def}.</strong> ${P.txt}</p>
+  <div class="planos">${Object.entries(PLANOS).map(([k,x]) => `<button data-a="plano" data-v="${k}" aria-pressed="${k===C.plano}">${x.n}</button>`).join('')}</div>
+  <p class="m" style="margin-top:16px"><strong>${P.def}.</strong> ${P.txt}${C.kcal ? ` <strong>Seu ajuste: ${C.kcal > 0 ? 'mais' : 'menos'} ${R.num(Math.abs(C.kcal),0)} kcal por dia.</strong>` : ''}</p>
+  <div class="m"><button class="lk" data-a="abrirajuste" data-v="comida">Ajustar comida</button></div>
   <div class="peito" style="margin-top:20px"><div class="par"><span>${d===hoje() ? 'Hoje' : dataCurta(d)}${tipo ? `, ${tipo}` : ''}</span><span class="gigante">${R.num(sm('kcal'),0)}<small> kcal</small></span></div>
   <div class="macros">${[['p','proteína'],['c','carboidrato'],['g','gordura']].map(([k,n]) => `<span><b class="gr">${R.num(sm(k),0)} g</b>${n}</span>`).join('')}</div></div>
-  <div style="margin-top:26px">${Object.keys(REF).map((r, i) => { const p = tot[i]; return `<section class="ref" id="r-${r}"><div class="cab"><div><p>${REF[r]}, ${R.num(p.kcal,0)} kcal</p><h2 style="font-size:30px;margin-top:3px">${p.n}</h2></div>${marcar(reg.ref[r], 'ref', r, 'Comi: '+REF[r])}</div>
-  <ul>${p.itens.map(x => { const livre = x.m==='à vontade'; return `<li><span>${x.n}${livre ? '' : `<small>${x.m}</small>`}</span><b>${livre ? 'à vontade' : R.num(x.g)+' g'}</b></li>`; }).join('')}</ul><button class="lk" data-a="opcoes" data-v="${r}">Trocar refeição</button></section>`; }).join('')}</div>
-  <p class="m sub">Pesos do alimento já pronto. O azeite é para usar por cima; se refogar com óleo, desconte daqui.</p>
-  <section class="sec m"><h2>Encaixe no dia</h2><p>Vai treinar ao meio-dia e só comeu às 7h? Deixe a fruta do café para as 11h. Quando correr à noite, faça o lanche de 2 a 3 horas antes. Água: uns 3 litros, e mais nos dias de corrida.</p></section>
+  <div style="margin-top:26px">${REFS_DIA.map((r, i) => { const p = tot[i]; return `<section class="ref" id="r-${r}"><div class="cab"><div><p>${REF[r]}, ${R.num(p.kcal,0)} kcal</p><h2 style="font-size:30px;margin-top:3px">${p.n}</h2></div>${marcar(reg.ref[r], 'ref', r, 'Comi: '+REF[r])}</div>
+  <ul>${p.itens.map(x => { const livre = x.m==='à vontade'; return `<li><button data-a="alimento" data-v="${p.id}:${x.a}" aria-label="Trocar ${x.n}"><span>${x.n}${livre ? '' : `<small>${x.m}</small>`}</span><b>${livre ? 'à vontade' : R.num(x.g)+' g'}</b></button></li>`; }).join('')}</ul><button class="lk" data-a="opcoes" data-v="${r}">Trocar refeição</button></section>`; }).join('')}</div>
+  <p class="m sub">Pesos do alimento já pronto. O azeite é para usar por cima; se refogar com óleo, desconte daqui. Toque em um alimento para trocar.</p>
+  <section class="sec m"><h2>Encaixe no dia</h2><p>Se passar mais de 4 horas entre o café e o treino, deixe a fruta do café para 1 hora antes. Quando correr à noite, coma algo leve de 2 a 3 horas antes. Água: uns 3 litros, e mais nos dias de corrida.</p></section>
   <section class="sec" id="r-suplementos"><h2 class="m">Suplementos</h2>${SUPLEMENTOS.map(x => `<div class="ref"><div class="cab"><div><h3>${x.n}</h3><p style="margin-top:4px"><strong>${x.v}.</strong> ${x.q}.</p></div>${marcar(reg.sup[x.id], 'sup', x.id, 'Tomei '+x.n)}</div><p style="margin-top:6px;font-size:15px">${x.d}</p></div>`).join('')}</section>`;
 }
 
 // ---------- evolução ----------
 export function telaEvolucao() {
-  const S = M.S, t = R.tendencia(S.pesos, hoje()), c = R.conselho(S.plano, t), ult = R.mediaMovel(S.pesos).at(-1);
+  const S = M.S, t = R.tendencia(S.pesos, hoje()), c = R.conselho(C.plano, t), novo = calibrar(C, t), ult = R.mediaMovel(S.pesos).at(-1);
   const exs = [...new Set(S.treinos.flatMap(x => x.log.filter(y => y.kg && y.reps).map(y => y.ex)))], e = exs.includes(ui.ex) ? ui.ex : exs[0];
   return `<h1 class="m">Evolução</h1><p class="m sub">${ult ? `Média da semana: ${R.num(ult.kg)} kg. Treinos registrados: ${S.treinos.length}. Corrida: ${R.num(S.corridas.reduce((a,x)=>a+x.km,0))} km.` : 'Pese-se hoje para ter o ponto de partida.'}</p>
   <div class="claro">
   <section class="bloco"><h2>Peso e cintura</h2><form class="reg" data-f="peso"><label class="campo">Peso (kg)<input name="kg" inputmode="decimal" autocomplete="off" placeholder="${ult ? R.num(S.pesos.at(-1).kg) : '0,0'}"></label><label class="campo">Cintura (cm)<input name="cm" inputmode="decimal" autocomplete="off" placeholder="${S.cinturas.length ? R.num(S.cinturas.at(-1).cm) : 'opcional'}"></label><button class="bt esc" style="width:auto;min-height:52px">Salvar</button></form>
   <p class="peq">Pese-se 3 vezes por semana. Meça a cintura na altura do umbigo, uma vez por semana: ela mostra a gordura indo embora mesmo quando o peso para.</p>
   ${S.pesos.length > 1 ? '<h3 class="tg">Peso em kg, média de 7 dias</h3><svg class="graf" id="gpeso"></svg>' : ''}
-  <div class="nota">${c ? `<strong>${t<0 ? `Perdendo ${R.num(-t,2)} kg por semana.` : `Ganhando ${R.num(t,2)} kg por semana.`}</strong> ${c.txt}` : 'Com 2 semanas e pelo menos 4 pesagens, digo aqui se vale ajustar a comida.'}</div>
+  <div class="nota">${c ? `<strong>${t<0 ? `Perdendo ${R.num(-t,2)} kg por semana.` : `Ganhando ${R.num(t,2)} kg por semana.`}</strong> ${c.txt}${novo !== null ? `<br><button class="lk" data-a="calibrar" data-v="${novo}">${novo > C.kcal ? 'Somar' : 'Tirar'} ${Math.abs(novo-C.kcal)} kcal por dia</button>` : ''}` : 'Com 2 semanas e pelo menos 4 pesagens, digo aqui se vale ajustar a comida.'}</div>
   ${S.cinturas.length > 1 ? '<h3 class="tg">Cintura em cm</h3><svg class="graf" id="gcint"></svg>' : ''}</section>
   ${e ? `<section class="bloco"><h2>Carga</h2><label class="campo">Exercício<select data-c="ex">${exs.map(x => `<option value="${x}" ${x===e ? 'selected' : ''}>${EX[x].n}</option>`).join('')}</select></label><svg class="graf" id="gcarga" data-ex="${e}" style="margin-top:12px"></svg><p class="peq">Maior carga de cada treino, em kg${EX[e].u==='hal' ? ' por halter' : ''}.</p></section>` : ''}
-  ${S.treinos.length ? `<section class="bloco"><h2>Treinos feitos</h2>${S.treinos.slice(-8).reverse().map(x => `<div class="hist"><span><strong>${TREINOS[x.t].n}</strong>, ${dataCurta(x.d)}, ${minutos(x)} min</span><button class="lk" data-a="apagartreino" data-v="${+x.id}">Apagar</button></div>`).join('')}</section>` : ''}
-  <section class="bloco"><h2>Ajustes</h2><div style="display:grid;gap:14px"><label class="campo">Data da prova<input type="date" data-c="prova" value="${esc(S.prova)}"></label><label class="campo">Dia do longão<select data-c="longo"><option value="6" ${S.longo===6 ? 'selected' : ''}>Sábado</option><option value="0" ${S.longo===0 ? 'selected' : ''}>Domingo</option></select></label></div></section>
+  ${S.treinos.length ? `<section class="bloco"><h2>Treinos feitos</h2>${S.treinos.slice(-8).reverse().map(x => `<div class="hist"><span><strong>${TREINOS[x.t].n}</strong>, ${dataCurta(x.d)}, ${minutos(x)} min${x.fc ? `, ${x.fc} bpm` : ''}</span><button class="lk" data-a="apagartreino" data-v="${+x.id}">Apagar</button></div>`).join('')}</section>` : ''}
+  <section class="bloco"><h2>Plano e iPhone</h2><p style="margin-bottom:14px">Prova de ${R.num(C.km)} km em ${dataCurta(C.prova)}. Treinos, corridas, comida e horários podem mudar quando você quiser.</p><div class="dupla"><button class="bt esc" data-a="abrirajuste" data-v="rotina">Ajustar plano</button><button class="bt vaz" data-a="iphone">Trazer do iPhone</button></div></section>
   <section class="bloco"><h2>Cópia de segurança</h2><p style="margin-bottom:14px">Os dados ficam só neste aparelho. ${S.backup ? `Última cópia: ${dataCurta(S.backup)}.` : 'Guarde uma cópia de vez em quando.'}</p><div class="dupla"><button class="bt esc" data-a="exportar">Salvar cópia</button><button class="bt vaz" data-a="importar">Restaurar</button></div><input type="file" id="arq" accept=".json,application/json" hidden></section>
   <section class="bloco"><h2>Por que assim</h2>${BASE.map(b => `<details><summary>${b.t}</summary><p>${b.d} <a href="${b.u}" target="_blank" rel="noopener">Ver a fonte</a></p></details>`).join('')}
   <p class="peq" style="margin-top:16px">Este plano é uma orientação geral e não substitui médico ou nutricionista. Dor no peito, tontura ou falta de ar fora do normal: pare e procure atendimento. Caroço firme ou dolorido atrás do mamilo não é só gordura; mostre a um médico.</p></section></div>`;

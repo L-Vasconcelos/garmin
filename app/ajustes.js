@@ -1,0 +1,248 @@
+// Ajustes: cada pedido vira uma operação. A operação devolve os ajustes novos; comparar() e avisos() olham o plano inteiro
+// antes e depois, então nada muda sem aparecer na prévia. Botões, texto livre e assistente usam todos este arquivo.
+import * as P from './plano.js';
+import { GRUPOS } from './porcoes.js';
+const { MUSCULOS, FOCOS, PARTE_CORPO, EQUIP, DIAS, PROVAS, juntar, limpo } = P;
+
+export class Recusa extends Error {}
+const nao = t => { throw new Recusa(t); };
+const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
+export const relogio = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60, d = n => String(n).padStart(2,'0'); return h ? `${h}h${d(m)}min` : `${m}min${x ? d(x)+'s' : ''}`; };
+export const hora = m => `${Math.floor(m/60)}h${m%60 ? String(m%60).padStart(2,'0') : ''}`;
+const ritmo = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+const proximo = o => 'm' + (1 + Math.max(0, ...Object.keys(o).map(k => +k.slice(1) || 0)));
+export const LETRAS = ['A','B','C','D'];
+export const onde = (TR, t, e) => { for (let i = 0; i < TR[t].tri.length; i++) { const j = TR[t].tri[i].ex.indexOf(e); if (j >= 0) return `${t}-${i}-${j}`; } return null; };
+
+// ---------- semana: acha a melhor ordem para os dias que a pessoa tem ----------
+// Pontos de perna pesada na véspera contam contra os tiros e o longão; longão perto dos tiros também.
+const PERNA = { A:4, B:3, C:2, D:0 };
+const antes = d => (d+6)%7;
+export function custoSemana(d) {
+  let c = 0; const forca = LETRAS.filter(t => d[t] !== null && d[t] !== undefined), em = x => forca.filter(t => d[t] === x);
+  for (const [k, junto] of [['q',5],['g',8],['l',2]]) {
+    if (d[k] === null || d[k] === undefined) continue;
+    c += em(d[k]).length*junto; if (k !== 'l') c += em(antes(d[k])).reduce((s, t) => s + PERNA[t] + (k === 'g' && PERNA[t] ? 1 : 0), 0);
+  }
+  if (d.q !== null && d.q !== undefined && d.g !== null) { const v = Math.min((d.g-d.q+7)%7, (d.q-d.g+7)%7); c += v < 2 ? 5 : v === 2 ? 2 : 0; }
+  if (d.g !== 0 && d.g !== 6) c += 3;
+  forca.forEach((t, i) => { if (forca.some(u => u !== t && d[u] === antes(d[t]))) c += 2; const n = x => (d[x]+6)%7; if (i && n(t) < n(forca[i-1])) c += 1; });
+  return c;
+}
+const ordens = (l, n) => n === 0 ? [[]] : l.flatMap((x, i) => ordens([...l.slice(0,i), ...l.slice(i+1)], n-1).map(r => [x, ...r]));
+export function organizar(forca, corrida) {
+  const T = LETRAS.slice(0, forca.length), K = { 1:['g'], 2:['q','g'], 3:['q','l','g'] }[corrida.length]; let m = null, e = Infinity;
+  for (const a of ordens(forca, T.length)) for (const b of ordens(corrida, K.length)) {
+    const d = { A:null, B:null, C:null, D:null, q:null, l:null, g:null }; T.forEach((t, i) => { d[t] = a[i]; }); K.forEach((k, i) => { d[k] = b[i]; });
+    const c = custoSemana(d); if (c < e) { e = c; m = d; }
+  }
+  return m;
+}
+const listaDias = x => [...new Set((Array.isArray(x) ? x : []).map(Number))].filter(d => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a-b);
+
+// ---------- operações ----------
+// area: onde aparece e o que "voltar ao original" desfaz · campos: só estes são lidos
+export const OPS = {
+  trocar_exercicio: { d:'Troca um exercício do plano por outro, de forma permanente. Sem "entra", o app escolhe o melhor substituto.', p:{ treino:['A','B','C','D'], sai:'id do exercício que sai', entra:'?id do exercício que entra' }, f(c, { treino, sai, entra }) {
+    const p = P.montar(c), T = p.TREINOS[treino]; if (!T) nao('Escolha o treino A, B, C ou D.');
+    const k = onde(p.TREINOS, treino, sai); if (!k) nao(`${p.EX[sai]?.n || 'Esse exercício'} não está no treino ${treino}.`);
+    const [, i, j] = k.split('-').map(Number), tri = T.tri[i].ex.filter((_, z) => z !== j), todos = T.tri.flatMap(x => x.ex);
+    if (entra) {
+      const E = p.EX[entra]; if (!E) nao('Não conheço esse exercício. Cadastre antes.');
+      if (todos.includes(entra)) nao(`${E.n} já está no treino ${treino}.`);
+      const x = E.x.filter(z => c.poupar.includes(z)); if (x.length) nao(`${E.n} força ${juntar(x.map(z => PARTE_CORPO[z].toLowerCase()))}, que você pediu para poupar.`);
+      if (!P.candidatos(p.EX, sai, c, { musculos:[E.m] }).some(z => z.e === entra)) nao(`${E.n} precisa de equipamento que não está em "${EQUIP[c.equip]}".`);
+    } else entra = P.melhorTroca(p.EX, sai, c, { tri, treino:todos }) || nao('Não achei substituto com o equipamento e as restrições atuais.');
+    c.slots[k] = entra;
+  } },
+  poupar: { d:'Articulações que doem e devem ser poupadas. Troca todos os exercícios que as forçam. Lista completa; vazia libera tudo.', p:{ partes:[['joelho','ombro','lombar','punho']] }, f(c, { partes }) { c.poupar = Object.keys(PARTE_CORPO).filter(k => partes?.includes?.(k)); } },
+  equipamento: { d:'Equipamento disponível. Adapta todos os treinos.', p:{ modo:['completa','halteres','corpo'] }, f(c, { modo }) { EQUIP[modo] ? c.equip = modo : nao('Escolha o equipamento.'); } },
+  tempo: { d:'Minutos disponíveis por treino de força, de 15 a 75. Ajusta descanso, voltas e trincas. 0 volta ao padrão de cerca de 43 minutos.', p:{ minutos:'número' }, f(c, { minutos }) { const m = +minutos; if (!m) c.tempo = null; else if (m < 15 || m > 75) nao('O treino precisa ter de 15 a 75 minutos.'); else c.tempo = m; } },
+  foco: { d:'Dá mais séries semanais a um grupo muscular, trocando isolados de músculos pequenos. "nenhum" remove o foco.', p:{ grupo:[...Object.keys(FOCOS), 'nenhum'] }, f(c, { grupo }) { if (grupo !== 'nenhum' && !FOCOS[grupo]) nao('Escolha o músculo.'); c.foco = grupo === 'nenhum' ? null : grupo; } },
+  repeticoes: { d:'Muda a faixa de repetições (ou segundos) e o salto de carga de um exercício.', p:{ exercicio:'id', de:'número', ate:'número', salto_kg:'?número' }, f(c, { exercicio, de, ate, salto_kg }) {
+    const E = P.montar(c).EX[exercicio]; if (!E) nao('Não conheço esse exercício.'); de = Math.round(de); ate = Math.round(ate);
+    if (!(de >= 1 && ate >= de)) nao('A faixa precisa ir do menor para o maior número.'); if (E.u !== 's' && (de < 3 || ate > 30)) nao('Use de 3 a 30 repetições. Fora disso a progressão deste plano não funciona.'); if (E.u === 's' && ate > 180) nao('Use até 180 segundos.');
+    c.faixa[exercicio] = { r:[de, ate], p:salto_kg === undefined || salto_kg === null || salto_kg === '' ? E.p : +salto_kg };
+  } },
+  descanso: { d:'Segundos de descanso ao fim de cada volta de uma trinca (1 a 3).', p:{ treino:['A','B','C','D'], trinca:'número', segundos:'número' }, f(c, { treino, trinca, segundos }) { if (!P.montar(c).TREINOS[treino]?.tri[trinca-1]) nao('Essa trinca não existe.'); if (!(segundos >= 20 && segundos <= 240)) nao('O descanso vai de 20 a 240 segundos.'); c.desc[`${treino}-${trinca-1}`] = Math.round(segundos); } },
+  novo_exercicio: { d:'Cadastra um exercício que não existe no app. Se vierem "treino" e "sai", já entra no lugar.', p:{ nome:'texto', musculo:Object.keys(MUSCULOS), equipamento:['barra','maq','polia','hal','corpo'], unidade:['kg','hal','corpo','s'], de:'número', ate:'número', composto:'?verdadeiro se mexe várias articulações', forca:[['joelho','ombro','lombar','punho'],'?'], treino:'?A, B, C ou D', sai:'?id' }, f(c, x) {
+    const n = limpo(x.nome); if (n.length < 3) nao('Dê um nome ao exercício.'); if (!MUSCULOS[x.musculo]) nao('Diga qual músculo ele trabalha.');
+    if (Object.values(P.montar(c).EX).some(e => e.n.toLowerCase() === n.toLowerCase())) nao(`${n} já existe no app.`);
+    const de = Math.round(+x.de || 8), ate = Math.round(+x.ate || 12); if (de < 1 || ate < de) nao('Confira a faixa de repetições.');
+    const id = proximo(c.ex), u = ['kg','hal','corpo','s'].includes(x.unidade) ? x.unidade : 'kg';
+    c.ex[id] = { n, r:[de, ate], p:u === 'kg' ? 2.5 : u === 'hal' ? 2 : 0, u, d:'Exercício que você cadastrou.', m:x.musculo, s:[], q:x.equipamento || (u === 'hal' ? 'hal' : u === 'kg' ? 'maq' : 'corpo'), c:x.composto ? 1 : 0, x:x.forca || [] };
+    if (x.treino && x.sai) OPS.trocar_exercicio.f(c, { treino:x.treino, sai:x.sai, entra:id });
+  } },
+  semana: { d:'Dias da semana (0 domingo a 6 sábado) para força (2 a 4 dias) e corrida (1 a 3 dias). O app decide o melhor treino para cada dia.', p:{ forca:'lista de números', corrida:'lista de números' }, f(c, { forca, corrida }) {
+    const a = listaDias(forca ?? LETRAS.filter(t => c.dias[t] !== null && (t !== 'D' || c.dfixo)).map(t => c.dias[t])), b = listaDias(corrida ?? ['q','l','g'].filter(k => c.dias[k] !== null).map(k => c.dias[k]));
+    if (a.length < 2 || a.length > 4) nao('Escolha de 2 a 4 dias de força.'); if (b.length < 1 || b.length > 3) nao('Escolha de 1 a 3 dias de corrida.');
+    const d = organizar(a, b); c.dfixo = a.length === 4; if (!c.dfixo) d.D = a.length === 3 ? [4,2,6,0,5,3,1].find(x => !a.includes(x) && x !== d.g && x !== d.q) ?? null : null; c.dias = d;
+  } },
+  mover: { d:'Move um único treino (A, B, C, D) ou corrida (q tiros, l leve, g longão) para outro dia da semana, trocando com o que estiver lá do mesmo tipo.', p:{ item:['A','B','C','D','q','l','g'], dia:'número de 0 domingo a 6 sábado' }, f(c, { item, dia }) {
+    if (!(item in c.dias)) nao('Escolha o que mover.'); dia = +dia; if (!Number.isInteger(dia) || dia < 0 || dia > 6) nao('Escolha o dia.');
+    const tipo = LETRAS.includes(item) ? LETRAS : ['q','l','g'], la = tipo.find(k => k !== item && c.dias[k] === dia); if (la) c.dias[la] = c.dias[item]; c.dias[item] = dia;
+  } },
+  prova: { d:'Data (AAAA-MM-DD) e distância da prova em km.', p:{ data:'?texto', km:[5,10,15,21.1,'?'] }, f(c, { data, km }) { if (data) { if (!/^\d{4}-\d\d-\d\d$/.test(data) || Number.isNaN(Date.parse(data))) nao('Confira a data da prova.'); c.prova = data; } if (km !== undefined && km !== null && km !== '') { const k = Math.round(+km) === 21 ? 21.1 : +km; if (!(k in PROVAS)) nao('O plano cobre provas de 5, 10, 15 e 21 km.'); c.km = k; } } },
+  marca: { d:'Tempo atual, em segundos, em 5 km e/ou 10 km. Recalcula todos os ritmos.', p:{ cinco:'?segundos nos 5 km', dez:'?segundos nos 10 km' }, f(c, { cinco, dez }) {
+    cinco = +cinco || null; dez = +dez || null; if (!cinco && !dez) nao('Informe pelo menos um tempo.');
+    if (cinco && (cinco < 780 || cinco > 3600)) nao('Confira o tempo dos 5 km.'); if (dez && (dez < 1620 || dez > 7800)) nao('Confira o tempo dos 10 km.');
+    if (cinco && dez && dez < cinco*2) nao('O ritmo dos 10 km não pode ser mais rápido que o dos 5 km. Atualize os dois tempos.'); c.marca = {}; if (cinco) c.marca[5] = cinco; if (dez) c.marca[10] = dez;
+  } },
+  volume_corrida: { d:'Volume da corrida leve e do longão, em % do plano, de 60 a 120. Os tiros não mudam.', p:{ porcento:'número' }, f(c, { porcento }) { const v = +porcento; if (!(v >= 60 && v <= 120)) nao('O volume vai de 60% a 120% do plano.'); c.volume = Math.round(v); } },
+  dieta: { d:'Qual dieta seguir.', p:{ plano:['ideal','apertada','mediana'] }, f(c, { plano }) { P.PLANOS[plano] ? c.plano = plano : nao('Escolha a dieta.'); } },
+  calorias: { d:'Soma ou tira calorias por dia em relação à dieta original, de -400 a 600. É o valor total, não um acréscimo ao ajuste atual.', p:{ delta:'número' }, f(c, { delta }) { const k = Math.round(+delta/10)*10; if (!(k >= -400 && k <= 600)) nao('O ajuste vai de 400 kcal a menos até 600 a mais.'); c.kcal = k; const m = P.montar(c).METAS, b = Math.min(...(c.plano === 'ideal' ? ['descanso'] : [c.plano]).map(x => m[x].kcal)); if (b < 1700) nao(`Isso deixaria o dia com ${num(b,0)} kcal. Abaixo de 1.700 você perde músculo e corrida, então não aplico.`); } },
+  proteina: { d:'Gramas de proteína por dia, de 110 a 220. As calorias não mudam. 0 volta ao padrão.', p:{ gramas:'número' }, f(c, { gramas }) { const g = Math.round(+gramas); if (!g) c.prot = null; else if (g < 110 || g > 220) nao('Use de 110 a 220 g de proteína.'); else c.prot = g; } },
+  refeicoes: { d:'Número de refeições no dia: 3 (sem lanche) ou 4.', p:{ quantas:[3,4] }, f(c, { quantas }) { c.refs = +quantas === 3 ? 3 : 4; } },
+  horarios: { d:'Horários da rotina, em "HH:MM". Só os informados mudam.', p:{ cafe:'?', almoco:'?', lanche:'?', jantar:'?', treino:'?', corrida:'?', longao:'?' }, f(c, x) { let n = 0; for (const k in c.horas) if (x[k]) { const m = /^(\d{1,2}):(\d\d)$/.exec(x[k]); if (!m || m[1] > 23 || m[2] > 59) nao('Confira os horários.'); c.horas[k] = m[1]*60 + +m[2]; n++; } if (!n) nao('Informe pelo menos um horário.'); } },
+  nao_como: { d:'Alimentos que não devem aparecer no cardápio. Troca por equivalentes e recalcula as porções. Lista completa; vazia libera tudo.', p:{ alimentos:'lista de ids' }, f(c, { alimentos }) {
+    c.fora = [...new Set(alimentos || [])].filter(a => P.montar({ ...c, fora:[] }).ALIMENTOS[a]);
+    const p = P.montar(c); for (const r of p.REFS) if (!p.CARDAPIO[r].some(o => !o.ruim)) nao(`Sem esses alimentos não consigo montar ${({ cafe:'o café', almoco:'o almoço', lanche:'o lanche', jantar:'o jantar' })[r]} com proteína suficiente. Cadastre um alimento que você come ou monte um prato seu.`);
+  } },
+  trocar_alimento: { d:'Troca um alimento por outro em um prato do cardápio e recalcula as gramas.', p:{ prato:'id do prato', sai:'id do alimento', entra:'id do alimento' }, f(c, { prato, sai, entra }) {
+    const p = P.montar(c), o = p.REFS.flatMap(r => p.CARDAPIO[r]).find(x => x.id === prato); if (!o) nao('Não achei esse prato.'); if (!p.ALIMENTOS[entra]) nao('Não conheço esse alimento. Cadastre antes.'); if (!o.i.includes(sai)) nao(`${p.ALIMENTOS[sai]?.n || 'Esse alimento'} não está nesse prato.`);
+    if (o.i.includes(entra)) nao(`${p.ALIMENTOS[entra].n} já está nesse prato.`); if (c.fora.includes(entra)) nao(`Você marcou que não come ${p.ALIMENTOS[entra].n.toLowerCase()}.`);
+    const t = c.itens[prato] ||= {}, raiz = Object.keys(t).find(k => t[k] === sai) || sai; if (raiz === entra) delete t[raiz]; else t[raiz] = entra; if (!Object.keys(t).length) delete c.itens[prato];
+    const n = P.montar(c).CARDAPIO; if (!Object.values(n).flat().some(x => x.id === prato)) nao(`Com ${p.ALIMENTOS[entra].n.toLowerCase()} no lugar, esse prato não fecha a proteína da refeição. Troque por algo do mesmo grupo.`);
+  } },
+  novo_alimento: { d:'Cadastra um alimento com os valores do rótulo, por 100 g.', p:{ nome:'texto', grupo:Object.keys(GRUPOS), kcal:'número', proteina:'número', gordura:'número', carboidrato:'número' }, f(c, x) {
+    const n = limpo(x.nome), v = [x.kcal, x.proteina, x.gordura, x.carboidrato].map(Number); if (n.length < 2) nao('Dê um nome ao alimento.'); if (!GRUPOS[x.grupo]) nao('Escolha o grupo do alimento.');
+    if (v.some(z => !Number.isFinite(z) || z < 0) || v[0] > 900 || v[1]+v[2]+v[3] > 101) nao('Confira os valores por 100 g: a soma de proteína, gordura e carboidrato não passa de 100.');
+    const k = 4*v[1] + 9*v[2] + 4*v[3]; if (Math.abs(k - v[0]) > Math.max(40, v[0]*.25)) nao(`Os números não fecham: pelos nutrientes seriam ${num(k,0)} kcal. Confira se tudo está por 100 g.`);
+    c.alim[proximo(c.alim)] = { n, g:x.grupo, v };
+  } },
+  novo_prato: { d:'Cria um prato com alimentos do app. As gramas são calculadas para bater a meta.', p:{ refeicao:['cafe','almoco','lanche','jantar'], nome:'texto', alimentos:'lista de ids, de 2 a 8' }, f(c, x) {
+    const A = P.montar(c).ALIMENTOS, i = [...new Set(x.alimentos || [])].filter(a => A[a]); if (!['cafe','almoco','lanche','jantar'].includes(x.refeicao)) nao('Escolha a refeição.'); if (limpo(x.nome).length < 3) nao('Dê um nome ao prato.'); if (i.length < 2) nao('Escolha pelo menos 2 alimentos.');
+    c.pratos[proximo(c.pratos)] = { ref:x.refeicao, n:limpo(x.nome), i:i.slice(0, 8) };
+  } },
+  suplemento: { d:'Adiciona ou remove um suplemento da lista diária.', p:{ acao:['adicionar','remover'], id:'?id, para remover', nome:'?texto, para adicionar', dose:'?texto' }, f(c, x) {
+    if (x.acao === 'remover') { if (c.sup.meus[x.id]) delete c.sup.meus[x.id]; else if (['creatina','multi','shot','arginina'].includes(x.id)) c.sup.fora = [...new Set([...c.sup.fora, x.id])]; else nao('Não achei esse suplemento.'); }
+    else { if (limpo(x.nome).length < 2) nao('Dê o nome do suplemento.'); c.sup.meus[proximo(c.sup.meus)] = { n:limpo(x.nome), q:limpo(x.dose, 80) }; }
+  } },
+  original: { d:'Volta ao plano original. "tudo" não apaga treinos, corridas nem peso registrados.', p:{ parte:['treino','corrida','comida','tudo'] }, f(c, { parte }) {
+    const K = { treino:['tempo','foco','poupar','equip','slots','faixa','desc'], corrida:['km','marca','volume'], comida:['kcal','prot','refs','fora','itens','sup'] }; K.tudo = [...K.treino, ...K.corrida, ...K.comida, 'dias', 'dfixo', 'horas', 'plano'];
+    if (!K[parte]) nao('Escolha o que voltar ao original.'); for (const k of K[parte]) c[k] = structuredClone(P.PADRAO[k]);
+  } },
+};
+// Aplica uma ou mais operações em cima dos ajustes atuais, sem gravar nada.
+export function propor(c0, ops, hoje) {
+  let c = structuredClone(c0);
+  for (const { op, p } of ops) { if (!OPS[op]) nao('Não sei fazer essa mudança.'); OPS[op].f(c, p || {}); c = P.arrumar(c); }
+  return { c, mudou:comparar(c0, c), avisos:avisos(c, c0, hoje) };
+}
+
+// ---------- antes e depois ----------
+const semanaTexto = (c, d) => [...LETRAS.filter(t => c.dias[t] === d && (t !== 'D' || c.dfixo)).map(t => `Treino ${t}`), ...[['q','tiros'],['l','corrida leve'],['g','longão']].filter(([k]) => c.dias[k] === d).map(x => x[1])].join(' e ') || 'descanso';
+export function comparar(a, b) {
+  const A = P.montar(a), B = P.montar(b), m = [], add = (onde, de, para) => { if (String(de) !== String(para)) m.push({ onde, de:String(de), para:String(para) }); };
+  for (const t of LETRAS) {
+    const x = A.TREINOS[t], y = B.TREINOS[t]; if (t === 'D' && a.dias.D === null && b.dias.D === null) continue;
+    for (let i = 0; i < Math.max(x.tri.length, y.tri.length); i++) {
+      const u = x.tri[i], v = y.tri[i]; if (!v || !u) { add(`Treino ${t}, trinca ${i+1}`, u ? 'fazia' : 'não fazia', v ? 'faz' : 'sai do treino'); continue; }
+      u.ex.forEach((e, j) => add(`Treino ${t}, trinca ${i+1}`, A.EX[e].n, B.EX[v.ex[j]].n));
+      if (P.voltas(u,3) !== P.voltas(v,3) || u.desc !== v.desc) add(`Treino ${t}, trinca ${i+1}`, `${P.voltas(u,3)} voltas, ${u.desc} s de descanso`, `${P.voltas(v,3)} voltas, ${v.desc} s de descanso`);
+    }
+    add(`Duração do treino ${t}`, `${x.min} min`, `${y.min} min`);
+  }
+  const f = E => `${E.r.join(' a ')}${E.u === 's' ? ' s' : ' repetições'}${E.p ? `, sobe de ${num(E.p)} em ${num(E.p)} kg` : ''}`;
+  for (const k in B.EX) A.EX[k] ? add(A.EX[k].n, f(A.EX[k]), f(B.EX[k])) : add('Exercício novo', 'não existia', B.EX[k].n);
+  for (const d of [1,2,3,4,5,6,0]) add(DIAS[d], semanaTexto(a, d), semanaTexto(b, d));
+  const dt = s => s.split('-').reverse().join('/'); add('Prova', `${num(a.km)} km em ${dt(a.prova)}`, `${num(b.km)} km em ${dt(b.prova)}`);
+  for (const k in A.RITMOS) add(`${A.RITMOS[k].n}, por km`, A.RITMOS[k].f.map(ritmo).join(' a '), B.RITMOS[k].f.map(ritmo).join(' a '));
+  const km = X => X.SEMANAS.slice(0,9).map(P.kmSemana), fx = l => `${num(Math.min(...l))} a ${num(Math.max(...l))} km`; add('Corrida por semana', fx(km(A)), fx(km(B)));
+  add('Dieta', P.PLANOS[a.plano].n, P.PLANOS[b.plano].n);
+  const dia = (X, c) => (c.plano === 'ideal' ? ['descanso','treino','longo'] : [c.plano]).map(k => num(X.METAS[k].kcal,0)).join(', ') + ' kcal', pr = (X, c) => X.METAS[c.plano === 'ideal' ? 'treino' : c.plano].p;
+  add(b.plano === 'ideal' && a.plano === 'ideal' ? 'Descanso, treino e longão' : 'Calorias por dia', dia(A, a), dia(B, b)); add('Proteína por dia', `${pr(A, a)} g`, `${pr(B, b)} g`);
+  add('Refeições', a.refs, b.refs);
+  for (const r of ['cafe','almoco','lanche','jantar']) {
+    const x = A.CARDAPIO[r] || [], y = B.CARDAPIO[r] || []; if (!x.length || !y.length) continue;
+    for (const o of x) { const n = y.find(z => z.id === o.id); if (!n) add(NOME[r], o.n, 'sai do cardápio'); else { const s = o.i.filter(k => !n.i.includes(k)), e = n.i.filter(k => !o.i.includes(k)); if (s.length || e.length) add(o.n, s.length ? juntar(s.map(k => A.ALIMENTOS[k].n)) : 'como estava', e.length ? juntar(e.map(k => B.ALIMENTOS[k].n)) : 'retirado, porções refeitas'); } }
+    for (const n of y) if (!x.some(o => o.id === n.id)) add(NOME[r], 'não tinha', `${n.n}: ${n.i.map((k, z) => `${B.ALIMENTOS[k].n.toLowerCase()} ${n.q.treino[z]} g`).join(', ')}`);
+  }
+  for (const k in B.ALIMENTOS) if (!A.ALIMENTOS[k]) add('Alimento novo', 'não existia', B.ALIMENTOS[k].n);
+  const HN = { cafe:'Café', almoco:'Almoço', lanche:'Lanche', jantar:'Jantar', treino:'Treino', corrida:'Corrida', longao:'Longão' }; for (const k in HN) add(HN[k], hora(a.horas[k]), hora(b.horas[k]));
+  const sn = X => X.SUPLEMENTOS.map(s => s.n); for (const s of sn(A)) if (!sn(B).includes(s)) add('Suplementos', s, 'sai da lista'); for (const s of sn(B)) if (!sn(A).includes(s)) add('Suplementos', 'não tinha', s);
+  return m;
+}
+const NOME = { cafe:'Café da manhã', almoco:'Almoço', lanche:'Lanche', jantar:'Jantar' };
+
+// ---------- avisos: só os que o novo plano cria ----------
+function problemas(c, hoje) {
+  const X = P.montar(c), a = new Map(), s = P.series(X, c), dias = LETRAS.filter(t => c.dias[t] !== null && (t !== 'D' || c.dfixo));
+  for (const t of dias) X.TREINOS[t].tri.forEach((x, i) => { const v = {}; x.ex.forEach(e => (v[X.EX[e].m] ||= []).push(X.EX[e].n.toLowerCase())); for (const [m, l] of Object.entries(v)) if (l.length > 1) a.set(`trinca ${t}${i}${m}`, `Na trinca ${i+1} do treino ${t}, ${juntar(l)} usam o mesmo músculo. O segundo vai render menos: use menos carga nele.`); });
+  for (const m of ['quad','post','glut','peito','costas','ombro']) if (s[m] < 4) a.set('pouco'+m, `${MUSCULOS[m]} fica com ${num(s[m])} séries por semana. É pouco para crescer; dá no máximo para manter.`);
+  for (const m in s) if (s[m] > 22) a.set('muito'+m, `${MUSCULOS[m]} passa de 22 séries por semana. Se o desempenho cair, diminua.`);
+  for (const [k, n] of [['q','os tiros'],['g','o longão']]) if (c.dias[k] !== null) { const j = dias.filter(t => c.dias[t] === c.dias[k]); if (j.length) a.set('junto'+k, `${DIAS[c.dias[k]]} tem treino ${juntar(j)} e ${n} no mesmo dia. Separe por pelo menos 6 horas.`); }
+  if (c.dias.q !== null) { const v = Math.min((c.dias.g-c.dias.q+7)%7, (c.dias.q-c.dias.g+7)%7); if (v === 1) a.set('colado', 'Tiros e longão ficam em dias seguidos. É a combinação que mais machuca; deixe pelo menos um dia entre eles.'); }
+  if (dias.length < 3) a.set('dois', 'Com 2 treinos de força por semana você mantém músculo e ganha devagar.');
+  if (c.dias.l === null) a.set('corre', 'Sem a corrida leve, o volume cai. Dá para completar a prova, mas a meta de tempo fica mais difícil.');
+  if (hoje) { const n = Math.round((Date.parse(c.prova) - Date.parse(hoje))/864e5); if (n < 0) a.set('passou', 'Essa data já passou. O plano entra em manutenção.'); else if (n < 63) a.set('curto', `Faltam ${n} dias para a prova e o ciclo completo tem 70. O plano começa do meio, na semana que corresponde à data.`); }
+  if (c.km > 15) a.set('meia', 'Meia maratona pede longões de até 18 km. Só siga se você já corre 8 a 9 km com conforto.');
+  if (c.volume > 110) a.set('vol', 'Mais de 110% do volume aumenta o risco de lesão. Se surgir dor que muda sua passada, volte para 100%.');
+  const b = X.METAS[c.plano === 'ideal' ? 'descanso' : c.plano]; if (b.kcal < 1900) a.set('baixo', `O dia mais leve fica com ${num(b.kcal,0)} kcal. Use por no máximo 4 semanas.`);
+  if (c.refs === 3) a.set('tres', 'Com 3 refeições os pratos ficam maiores. Nos dias de corrida à noite, coma uma fruta 1 a 2 horas antes.');
+  for (const r of X.REFS) for (const o of X.CARDAPIO[r]) if (o.fraca) a.set('fraco'+o.id, `${o.n}: com esses alimentos a refeição não fecha bem a meta. Inclua uma fonte de ${fraco(o, X, r, c)}.`);
+  return a;
+}
+function fraco(o, X) { return o.i.some(a => ['carne','po'].includes(X.GRUPOA[a])) ? 'carboidrato' : 'proteína'; }
+export function avisos(depois, antes, hoje) { const a = problemas(depois, hoje), doi = antes && depois.poupar.some(x => !antes.poupar.includes(x));
+  if (doi) a.set('dor', 'Trocar o exercício alivia, mas não trata. Se a dor for forte, inchar ou voltar a cada treino, pare e procure um médico ou fisioterapeuta.');
+  const b = antes ? problemas(antes, hoje) : new Map(); return [...a].filter(([k, t]) => b.get(k) !== t).map(x => x[1]); }
+
+// ---------- calibração pela balança ----------
+// Compara a queda real de peso com a esperada na dieta e sugere o ajuste de calorias. 1 kg de gordura: cerca de 7.700 kcal.
+export function calibrar(c, tendenciaKgSemana) {
+  if (tendenciaKgSemana === null) return null;
+  const [a, b] = P.PLANOS[c.plano].perda, perda = -tendenciaKgSemana; if (perda >= a && perda <= b) return null;
+  const d = ((a+b)/2 - perda)*7700/7, passo = Math.max(-200, Math.min(200, Math.round(-d/50)*50)); return passo ? Math.max(-400, Math.min(600, c.kcal + passo)) : null;
+}
+
+// ---------- entender texto livre sem internet ----------
+const plano = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9:,. ]/g, ' ').replace(/\s+/g, ' ').trim();
+const VAZIAS = new Set('de da do das dos com na no em a o as os e para pra por um uma meu minha nao livre'.split(' '));
+const pedacos = s => plano(s).split(' ').filter(w => w.length > 2 && !VAZIAS.has(w)).map(w => w.replace(/(oes|ais|es|s)$/, '').slice(0, 7));
+// Acha nomes do catálogo dentro do texto, do mais completo para o menos.
+export function achar(txt, lista, prefere = []) {
+  const w = new Set(pedacos(txt)), r = Object.entries(lista).map(([k, x]) => { const p = pedacos(x.n.replace(/\(.*\)/, '')), n = p.filter(z => w.has(z)).length; return { k, n, q:n/p.length + (prefere.includes(k) ? .6 : 0) + (p.length && w.has(p[0]) ? .5 : -.4) }; }).filter(x => x.n && x.q >= .8);
+  return r.sort((a, b) => b.n*1 + b.q - a.n*1 - a.q)[0]?.k || null;
+}
+const APELIDO = [[/leg( press)?|legpress/, 'leg'],[/agachamento|agachar/, 'agacho'],[/hack/, 'hack'],[/bulgaro/, 'bulgaro'],[/supino inclinado/, 'supinc'],[/supino/, 'supreto'],[/stiff|terra/, 'stiff'],[/puxada|pulley/, 'puxada'],[/barra fixa/, 'barra'],[/serrote/, 'serrote'],[/remada/, 'rembaixa'],[/desenvolvimento/, 'desenv'],[/elevacao lateral/, 'lateral'],[/triceps/, 'tricorda'],[/rosca|biceps/, 'roscapol'],[/prancha/, 'prancha'],[/panturrilha/, 'panturr'],[/extensora/, 'extensora'],[/flexora/, 'flexora'],[/flexao/, 'flexao'],[/elevacao pelvica|pelvica/, 'pelvica'],[/voador|peck/, 'voador'],[/crucifixo|crossover/, 'cross']];
+const exercicio = (t, X, prefere) => achar(t, X.EX, prefere) || APELIDO.find(([r]) => r.test(plano(t)))?.[1] || null;
+const DIA = [['domingo',0],['segunda',1],['terca',2],['quarta',3],['quinta',4],['sexta',5],['sabado',6]];
+const dias = t => DIA.map(([n, d]) => [t.indexOf(n), d]).filter(x => x[0] >= 0).sort((a, b) => a[0]-b[0]).map(x => x[1]);
+const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:['tilapia','atum'], 'carne vermelha':['patinho','moida'], carne:['patinho','moida','frango','tilapia','atum'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'] };
+export function entender(texto, c, pesos = []) {
+  const t = plano(texto), X = P.montar(c), r = []; let m;
+  const usados = LETRAS.flatMap(k => X.TREINOS[k].tri.flatMap(x => x.ex)), no = k => LETRAS.find(L => onde(X.TREINOS, L, k)), letra = /treino ([abcd])\b/.exec(t)?.[1]?.toUpperCase();
+  const partes = Object.entries({ joelho:/joelho/, ombro:/ombro/, lombar:/lombar|coluna|costas?\b/, punho:/punho|pulso/ }).filter(([k, x]) => x.test(t) && (k !== 'lombar' || /lombar|coluna|dor nas costas/.test(t))).map(x => x[0]);
+  if (partes.length && /\bdor|doi|doendo|machuc|lesao|lesion|poupar|incomod/.test(t) && !/sem dor|nao doi|melhor|passou|parou/.test(t)) return [{ op:'poupar', p:{ partes:[...new Set([...c.poupar, ...partes])] } }];
+  if (partes.length && /sem dor|nao doi|melhor|passou|parou/.test(t)) return [{ op:'poupar', p:{ partes:c.poupar.filter(x => !partes.includes(x)) } }];
+  if (/(so|apenas|somente) (com |tenho )?halter/.test(t)) return [{ op:'equipamento', p:{ modo:'halteres' } }];
+  if (/\bem casa\b|sem equipamento|sem academia|academia fechad|viagem|viaj|hotel/.test(t)) return [{ op:'equipamento', p:{ modo:'corpo' } }];
+  if (/academia completa|voltei (pra|para|a) academia/.test(t)) return [{ op:'equipamento', p:{ modo:'completa' } }];
+  if (!/descanso|corr|km/.test(t) && (m = /(\d{2}) ?(min|minutos)\b/.exec(t)) && /tempo|tenho|treino|so |dura/.test(t)) return [{ op:'tempo', p:{ minutos:+m[1] } }];
+  if ((m = /\b(5|10) ?(km|k)\b.*?(?:(\d)h ?(\d{1,2})|(\d{2}) ?(?:min|:)(?: ?(\d{2}))?)/.exec(t)) && /tempo|corri|fiz|marca|fech/.test(t)) {
+    const s = m[3] ? m[3]*3600 + m[4]*60 : m[5]*60 + (+m[6] || 0), p = { cinco:c.marca[5], dez:c.marca[10] }; p[m[1] === '5' ? 'cinco' : 'dez'] = s; if (p.cinco && p.dez && p.dez < p.cinco*2) delete p[m[1] === '5' ? 'dez' : 'cinco']; return [{ op:'marca', p }];
+  }
+  if (/prova|corrida de rua|meia maratona/.test(t)) { const p = {}; if (/meia/.test(t)) p.km = 21.1; else if ((m = /\b(5|10|15|21)(?:[.,]1)? ?(km|k)\b/.exec(t))) p.km = +m[1]; if ((m = /\b(\d{1,2}) ?(?:\/|de )? ?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*(?: de (\d{4}))?/.exec(t)) || (m = /\b(\d{1,2}) (\d{1,2})(?: (\d{4}))?\b/.exec(t))) { const M = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'], mm = M.indexOf(m[2]) + 1 || +m[2], h = new Date(), an = m[3] || (new Date(h.getFullYear(), mm-1, +m[1]+1) < h ? h.getFullYear()+1 : h.getFullYear()); if (mm >= 1 && mm <= 12 && +m[1] <= 31) p.data = `${an}-${String(mm).padStart(2,'0')}-${m[1].padStart(2,'0')}`; } if (p.km || p.data) return [{ op:'prova', p }]; }
+  if ((m = /\b(3|tres|4|quatro) refeic/.exec(t))) return [{ op:'refeicoes', p:{ quantas:/3|tres/.test(m[1]) ? 3 : 4 } }];
+  const ds = dias(t);
+  if (ds.length && /longao|longo|tiro|corrida leve|leve|treino [abcd]\b/.test(t) && /mud|pass|troc|mov|fazer|coloc|para|pra/.test(t)) return [{ op:'mover', p:{ item:/treino [abcd]/.test(t) ? letra : /longao|longo/.test(t) ? 'g' : /tiro/.test(t) ? 'q' : 'l', dia:ds.at(-1) } }];
+  if (ds.length > 1 && /corr/.test(t) && !/muscul|treinar|academia|peso|forca/.test(t)) return [{ op:'semana', p:{ corrida:ds.slice(0,3) } }];
+  if (ds.length > 1 && /muscul|treinar|treino|academia|forca/.test(t) && !/corr/.test(t)) return [{ op:'semana', p:{ forca:ds.slice(0,4) } }];
+  const FC = { peito:/peit/, costas:/costas/, ombro:/ombro/, braco:/braco|biceps|triceps/, perna:/perna|coxa|quadriceps/, gluteo:/glute|bunda/, abdomen:/abdom|barriga/ };
+  if (/foc|prioriz|mais (volume|enfase|serie)|enfase|quero mais|aumentar (o|a)? ?(peit|costa|ombr|brac|pern|glut)/.test(t)) { const g = Object.keys(FC).find(k => FC[k].test(t)); if (g) return [{ op:'foco', p:{ grupo:g } }]; }
+  if (/nao (como|gosto|posso comer)|alergi|intoler|sem (lactose|gluten|leite|carne|ovo|peixe|queijo)|tir(a|e|ar) (o |a )?(atum|ovo|queijo|leite|feijao|arroz|peixe|whey)|enjoei|odeio/.test(t)) {
+    const k = Object.keys(COMIDA).find(x => t.includes(x)), f = k ? COMIDA[k] : Object.entries(X.ALIMENTOS).filter(([, a]) => pedacos(a.n).slice(0,1).some(w => pedacos(t).includes(w)) || (pedacos(a.n).length > 1 && achar(t, { a }))).map(x => x[0]); if (f.length) return [{ op:'nao_como', p:{ alimentos:[...new Set([...c.fora, ...f])] } }];
+  }
+  if (/troc|substitu|tir(a|e|ar)|mud(a|e|ar)|no lugar|em vez|prefiro|ocupad|nao (gosto|quero|consigo)/.test(t)) {
+    let sai, entra; const q = /^(.*?)\b(?:por|pelo|pela|no lugar d[eoa]|em vez d[eoa]|ao inves d[eoa])\b(.*)$/.exec(t);
+    if (q) { const inv = /no lugar|em vez|ao inves/.test(t), a = exercicio(q[1], X, usados), b = exercicio(q[2], X, inv ? usados : []); [sai, entra] = inv ? [b, a] : [a, b]; } else sai = exercicio(t, X, usados);
+    if (sai && !usados.includes(sai)) sai = usados.find(u => X.EX[u].m === X.EX[sai].m && X.EX[u].c === X.EX[sai].c) || null;
+    if (sai && entra !== sai) return LETRAS.filter(L => (letra ? L === letra : true) && onde(X.TREINOS, L, sai) && !(entra && onde(X.TREINOS, L, entra))).map(L => ({ op:'trocar_exercicio', p:{ treino:L, sai, ...(entra ? { entra } : {}) } }));
+  }
+  if (/mais calor|mais comida|com fome|muita fome|comer mais/.test(t)) return [{ op:'calorias', p:{ delta:Math.min(600, c.kcal+100) } }];
+  if (/menos calor|menos comida|comer menos/.test(t)) return [{ op:'calorias', p:{ delta:Math.max(-400, c.kcal-100) } }];
+  if ((m = /dieta (ideal|apertada|mediana)/.exec(t))) return [{ op:'dieta', p:{ plano:m[1] } }];
+  if (/original|desfaz(er)? tudo|comecar do zero|resetar/.test(t)) return [{ op:'original', p:{ parte:/treino/.test(t) ? 'treino' : /corrida/.test(t) ? 'corrida' : /comida|dieta/.test(t) ? 'comida' : 'tudo' } }];
+  return r;
+}
