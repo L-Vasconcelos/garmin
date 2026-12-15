@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 15/12/2026: versão `raia-3` publicada (22 alimentos novos para troca), 33 testes passando. Nada começado e deixado pela metade.
+Estado em 15/12/2026: versão `raia-4` publicada (plano de corrida se ajusta à data da prova), 34 testes passando. Nada começado e deixado pela metade.
 
 ## 1. Testar no aparelho
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
@@ -10,7 +10,7 @@ Estado em 15/12/2026: versão `raia-3` publicada (22 alimentos novos para troca)
 - [ ] Testar em Android, se o app não for ficar só no iPhone.
 
 ## 2. Confirmar
-- [ ] Data e distância da prova (o app assume 10 km em 28/02/2027).
+- [ ] Distância da prova (o app assume 10 km). A data foi confirmada: 30/01/2027.
 - [ ] O que grava cada treino: corrida e musculação saem do mesmo aparelho?
 
 ## 3. Melhoria futura: dados da Garmin

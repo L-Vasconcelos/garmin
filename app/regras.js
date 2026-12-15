@@ -1,5 +1,5 @@
 // Regras puras (sem tela), testadas em ferramentas/testes.mjs
-import { SEMANAS, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, voltas } from './plano.js';
+import { SEMANAS, ZERO, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, voltas } from './plano.js';
 
 const DIA = 864e5;
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -9,14 +9,14 @@ export const diff = (a, b) => Math.round((data(b) - data(a)) / DIA);
 export const segunda = s => somaDias(s, -((data(s).getDay()+6)%7));
 
 export function semanaDoPlano(dia, prova) {
-  const w = 10 - diff(segunda(dia), segunda(prova)) / 7;
-  if (dia > prova || w > 10) return { w: 11, rotulo:'Manutenção', ...MANUTENCAO };
-  if (w < 1) return { w: 0, rotulo:'Semana zero', ...SEMANAS[0] };
-  return { w, rotulo:`Semana ${w} de 10`, ...SEMANAS[w-1] };
+  const n = SEMANAS.length, w = n - diff(segunda(dia), segunda(prova)) / 7;
+  if (dia > prova || w > n) return { w: n+1, rotulo:'Manutenção', ...MANUTENCAO };
+  if (w < 1) return { w: 0, rotulo:'Semana zero', ...ZERO };
+  return { w, rotulo:`Semana ${w} de ${n}`, ...SEMANAS[w-1] };
 }
 // O que cai em cada dia. D: dia da semana de cada treino (A, B, C, D) e corrida (q tiros, l leve, g longão); null = não tem.
 export function agenda(dia, prova, D = PADRAO.dias, dfixo = false) {
-  const s = semanaDoPlano(dia, prova), dow = data(dia).getDay(), semanaProva = s.w === 10, falta = diff(dia, prova);
+  const s = semanaDoPlano(dia, prova), dow = data(dia).getDay(), semanaProva = s.w === SEMANAS.length, falta = diff(dia, prova);
   const a = { treino:null, corrida:null, extra:false, semana:s };
   if (dia === prova) { a.corrida = { tipo:'prova', n:'Prova', km:s.g.km, r:'prova' }; return a; }
   // Na semana da prova não há treino C, D nem longão, e nada pesado nos 2 dias anteriores.

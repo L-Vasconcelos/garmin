@@ -94,7 +94,7 @@ export const SEMANAS = [
   { v:3, rir:2, nota:'Comece a subir carga quando bater o topo da faixa.', q:Q('3 × 6 min',6,'ritmo','10 min leve','3 × 6 min no ritmo, com 2 min de trote','8 min leve'), l:{km:5}, g:{km:10} },
   { v:3, rir:2, nota:'Semana mais cheia do primeiro bloco.', q:Q('5 × 800 m',7.5,'forte','10 min leve','5 × 800 m forte, com 2 min de trote','8 min leve'), l:{km:5}, g:{km:11} },
   { v:2, rir:3, nota:'Descarga. Menos volume para o corpo absorver o treino. Não pule.', q:Q('Leve com acelerações',5,'leve','4 km leve','6 acelerações de 20 s, voltando andando','Solte até fechar 5 km'), l:{km:4}, g:{km:8} },
-  { v:3, rir:2, nota:'Volta da descarga. Carga igual ou acima da semana 4.', q:Q('2 × 10 min',6,'ritmo','10 min leve','2 × 10 min no ritmo, com 3 min de trote','8 min leve'), l:{km:6}, g:{km:12} },
+  { v:3, rir:2, nota:'Volta da descarga. Carga igual ou acima da que você usava antes dela.', q:Q('2 × 10 min',6,'ritmo','10 min leve','2 × 10 min no ritmo, com 3 min de trote','8 min leve'), l:{km:6}, g:{km:12} },
   { v:3, rir:2, nota:'Maior semana de corrida. Durma mais.', q:Q('5 × 1 km',8.5,'forte','10 min leve','5 × 1 km forte, com 2 min de trote','8 min leve'), l:{km:6}, g:{km:12, x:'Últimos 3 km no ritmo de prova'} },
   { v:3, rir:1, nota:'Pico na musculação. Última semana para buscar carga.', q:Q('25 min contínuos',6.5,'ritmo','10 min leve','25 min no ritmo, sem parar','8 min leve'), l:{km:6}, g:{km:13} },
   { v:3, rir:2, nota:'Começa a reduzir a corrida. Mantenha a carga, sem inventar.', q:Q('3 × 1,5 km',8,'prova','10 min leve','3 × 1,5 km no ritmo de prova, com 3 min de trote','8 min leve'), l:{km:5}, g:{km:9} },

@@ -5,7 +5,7 @@ import * as D from './dados-dieta.js';
 import { PARTES, GRUPOS, GRUPO, LIMITE, porcao, soma } from './porcoes.js';
 
 export const PADRAO = {
-  prova:'2027-02-28', km:10, marca:{ 5:1680, 10:4080 }, volume:100,
+  prova:'2027-01-30', inicio:null, km:10, marca:{ 5:1680, 10:4080 }, volume:100,
   dias:{ A:1, B:3, C:5, D:4, q:2, l:4, g:6 }, dfixo:false,
   tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
   plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
@@ -134,8 +134,24 @@ export const PROVAS = { 5:[6,7,8,8,6,9,9,10,7], 10:null, 15:[8,9,10,11,9,13,14,1
 function montarSemanas(c) {
   const meio = x => Math.round(x*2)/2, v = c.volume/100, lg = PROVAS[c.km];
   const aj = (w, i) => { w = structuredClone(w); if (!w.g.prova) w.g.km = meio((lg && i < 9 ? lg[i] : w.g.km)*v); else w.g.km = c.km; w.l = c.dias.l === null ? null : { ...w.l, km:meio(w.l.km*v) }; if (c.dias.q === null) w.q = null; return w; };
-  return { SEMANAS:T.SEMANAS.map(aj), MANUTENCAO:aj(T.MANUTENCAO, 99) };
+  const n = nSemanas(c), usa = CURTOS[n] || T.SEMANAS.map((_, i) => i+1), S = usa.map(i => aj(T.SEMANAS[i-1], i-1));
+  if (n < 10) {
+    if (!usa.includes(5)) { const i = usa.indexOf(6); if (i >= 0) S[i].nota = 'Mantenha ou suba a carga da semana passada.'; }
+    // Com semanas a menos, o longão é encurtado se a semana crescer mais de 20%.
+    let m = 0; for (const w of S) { if (w.g.prova) break; const t = kmSemana(w); if (m && t > m*1.2) w.g.km = Math.max(3, Math.floor((w.g.km - (t - m*1.2))*2 + 1e-6)/2); m = Math.max(m, kmSemana(w)); }
+  }
+  return { SEMANAS:S, ZERO:aj(T.SEMANAS[0], 0), MANUTENCAO:aj(T.MANUTENCAO, 99) };
 }
+// Quais semanas do plano completo ficam quando faltam menos de 10. Sempre começa pela adaptação, termina na semana da prova
+// e, com 8 ou mais, mantém a descarga (5).
+const CURTOS = { 1:[10], 2:[1,10], 3:[1,2,10], 4:[1,2,3,10], 5:[1,3,4,9,10], 6:[1,3,4,6,9,10], 7:[1,3,4,6,7,9,10], 8:[1,3,4,5,6,7,9,10], 9:[1,2,3,4,5,6,7,9,10] };
+const SEM = 7*864e5, seg = s => { const t = Date.parse(s); return t - (new Date(t).getUTCDay()+6)%7*864e5; }, dia = t => new Date(t).toISOString().slice(0,10);
+// Semanas entre o início do plano e a prova, contando as duas pontas.
+export const nSemanas = c => c.inicio ? Math.max(1, Math.min(10, Math.round((seg(c.prova) - seg(c.inicio))/SEM) + 1)) : 10;
+// Segunda em que o plano começa. De sexta a domingo fica para a semana seguinte, se ainda houver uma antes da prova.
+export function inicioPara(prova, hoje) { const s = seg(hoje), tarde = (Date.parse(hoje) - s)/864e5 >= 4; return dia(tarde && s + SEM < seg(prova) ? s + SEM : s); }
+// A data mudou: quem já passou da primeira semana continua de onde está; os outros começam agora.
+export function inicioNovo(c, prova, hoje) { const i = c.inicio && Math.max(seg(c.inicio), seg(c.prova) - 9*SEM); return i && hoje <= c.prova && seg(hoje) > i ? dia(i) : inicioPara(prova, hoje); }
 export const kmSemana = w => (w.q?.km || 0) + (w.l?.km || 0) + w.g.km;
 
 // ---------- comida ----------
@@ -186,6 +202,7 @@ function montarSup(c) {
 export function arrumar(x = {}) {
   const c = structuredClone(PADRAO), o = (v, k) => v && typeof v === 'object' ? v : k, dow = (v, p) => v === null ? null : Number.isInteger(v) && v >= 0 && v <= 6 ? v : p;
   if (/^\d{4}-\d\d-\d\d$/.test(x.prova)) c.prova = x.prova;
+  if (/^\d{4}-\d\d-\d\d$/.test(x.inicio) && !Number.isNaN(Date.parse(x.inicio))) c.inicio = x.inicio;
   if (x.km in PROVAS) c.km = +x.km;
   const m5 = num(x.marca?.[5], 780, 3600, null), m10 = num(x.marca?.[10], 1620, 7800, null);
   if (x.marca && (m5 || m10)) { c.marca = {}; if (x.marca[5] && m5) c.marca[5] = m5; if (x.marca[10] && m10) c.marca[10] = m10; if (!c.marca[5] && !c.marca[10]) c.marca = structuredClone(PADRAO.marca); }
@@ -219,8 +236,8 @@ export function montar(c) {
   const P = { EX:E, RITMOS:montarRitmos(c), ...montarSemanas(c), ...montarComida(c), SUPLEMENTOS:montarSup(c), REFS:REFS[c.refs] };
   P.TREINOS = montarTreinos(E, c); return P;
 }
-export let C, EX, TREINOS, RITMOS, SEMANAS, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA;
-export function aplicar(x) { C = arrumar(x); const P = montar(C); ({ EX, TREINOS, RITMOS, SEMANAS, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS:REFS_DIA } = P); return P; }
+export let C, EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA;
+export function aplicar(x) { C = arrumar(x); const P = montar(C); ({ EX, TREINOS, RITMOS, SEMANAS, ZERO, MANUTENCAO, ALIMENTOS, METAS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS:REFS_DIA } = P); return P; }
 aplicar(PADRAO);
 export { PLANOS, AQUECER, BASE } from './dados-treino.js';
 export { GRUPOS } from './porcoes.js';

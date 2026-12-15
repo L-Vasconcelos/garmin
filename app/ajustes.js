@@ -9,6 +9,8 @@ const nao = t => { throw new Recusa(t); };
 const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
 export const relogio = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60, d = n => String(n).padStart(2,'0'); return h ? `${h}h${d(m)}min` : `${m}min${x ? d(x)+'s' : ''}`; };
 export const hora = m => `${Math.floor(m/60)}h${m%60 ? String(m%60).padStart(2,'0') : ''}`;
+const sem = n => n === 1 ? '1 semana' : `${n} semanas`;
+const diaLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const ritmo = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const proximo = o => 'm' + (1 + Math.max(0, ...Object.keys(o).map(k => +k.slice(1) || 0)));
 export const LETRAS = ['A','B','C','D'];
@@ -82,7 +84,7 @@ export const OPS = {
     if (!(item in c.dias)) nao('Escolha o que mover.'); dia = +dia; if (!Number.isInteger(dia) || dia < 0 || dia > 6) nao('Escolha o dia.');
     const tipo = LETRAS.includes(item) ? LETRAS : ['q','l','g'], la = tipo.find(k => k !== item && c.dias[k] === dia); if (la) c.dias[la] = c.dias[item]; c.dias[item] = dia;
   } },
-  prova: { d:'Data (AAAA-MM-DD) e distância da prova em km.', p:{ data:'?texto', km:[5,10,15,21.1,'?'] }, f(c, { data, km }) { if (data) { if (!/^\d{4}-\d\d-\d\d$/.test(data) || Number.isNaN(Date.parse(data))) nao('Confira a data da prova.'); c.prova = data; } if (km !== undefined && km !== null && km !== '') { const k = Math.round(+km) === 21 ? 21.1 : +km; if (!(k in PROVAS)) nao('O plano cobre provas de 5, 10, 15 e 21 km.'); c.km = k; } } },
+  prova: { d:'Data (AAAA-MM-DD) e distância da prova em km. O plano de corrida se refaz sozinho para as semanas que faltam.', p:{ data:'?texto', km:[5,10,15,21.1,'?'] }, f(c, { data, km }, hoje = diaLocal()) { if (data) { if (!/^\d{4}-\d\d-\d\d$/.test(data) || Number.isNaN(Date.parse(data))) nao('Confira a data da prova.'); if (data !== c.prova || !c.inicio) c.inicio = P.inicioNovo(c, data, hoje); c.prova = data; } if (km !== undefined && km !== null && km !== '') { const k = Math.round(+km) === 21 ? 21.1 : +km; if (!(k in PROVAS)) nao('O plano cobre provas de 5, 10, 15 e 21 km.'); c.km = k; } } },
   marca: { d:'Tempo atual, em segundos, em 5 km e/ou 10 km. Recalcula todos os ritmos.', p:{ cinco:'?segundos nos 5 km', dez:'?segundos nos 10 km' }, f(c, { cinco, dez }) {
     cinco = +cinco || null; dez = +dez || null; if (!cinco && !dez) nao('Informe pelo menos um tempo.');
     if (cinco && (cinco < 780 || cinco > 3600)) nao('Confira o tempo dos 5 km.'); if (dez && (dez < 1620 || dez > 7800)) nao('Confira o tempo dos 10 km.');
@@ -126,7 +128,7 @@ export const OPS = {
 // Aplica uma ou mais operações em cima dos ajustes atuais, sem gravar nada.
 export function propor(c0, ops, hoje) {
   let c = structuredClone(c0);
-  for (const { op, p } of ops) { if (!OPS[op]) nao('Não sei fazer essa mudança.'); OPS[op].f(c, p || {}); c = P.arrumar(c); }
+  for (const { op, p } of ops) { if (!OPS[op]) nao('Não sei fazer essa mudança.'); OPS[op].f(c, p || {}, hoje); c = P.arrumar(c); }
   return { c, mudou:comparar(c0, c), avisos:avisos(c, c0, hoje) };
 }
 
@@ -148,7 +150,8 @@ export function comparar(a, b) {
   for (const d of [1,2,3,4,5,6,0]) add(DIAS[d], semanaTexto(a, d), semanaTexto(b, d));
   const dt = s => s.split('-').reverse().join('/'); add('Prova', `${num(a.km)} km em ${dt(a.prova)}`, `${num(b.km)} km em ${dt(b.prova)}`);
   for (const k in A.RITMOS) add(`${A.RITMOS[k].n}, por km`, A.RITMOS[k].f.map(ritmo).join(' a '), B.RITMOS[k].f.map(ritmo).join(' a '));
-  const km = X => X.SEMANAS.slice(0,9).map(P.kmSemana), fx = l => `${num(Math.min(...l))} a ${num(Math.max(...l))} km`; add('Corrida por semana', fx(km(A)), fx(km(B)));
+  add('Plano de corrida', sem(A.SEMANAS.length), sem(B.SEMANAS.length));
+  const km = X => X.SEMANAS.filter((w, i, l) => !w.g.prova || l.length === 1).map(P.kmSemana), fx = l => `${num(Math.min(...l))} a ${num(Math.max(...l))} km`; add('Corrida por semana', fx(km(A)), fx(km(B)));
   add('Dieta', P.PLANOS[a.plano].n, P.PLANOS[b.plano].n);
   const dia = (X, c) => (c.plano === 'ideal' ? ['descanso','treino','longo'] : [c.plano]).map(k => num(X.METAS[k].kcal,0)).join(', ') + ' kcal', pr = (X, c) => X.METAS[c.plano === 'ideal' ? 'treino' : c.plano].p;
   add(b.plano === 'ideal' && a.plano === 'ideal' ? 'Descanso, treino e longão' : 'Calorias por dia', dia(A, a), dia(B, b)); add('Proteína por dia', `${pr(A, a)} g`, `${pr(B, b)} g`);
@@ -175,7 +178,7 @@ function problemas(c, hoje) {
   if (c.dias.q !== null) { const v = Math.min((c.dias.g-c.dias.q+7)%7, (c.dias.q-c.dias.g+7)%7); if (v === 1) a.set('colado', 'Tiros e longão ficam em dias seguidos. É a combinação que mais machuca; deixe pelo menos um dia entre eles.'); }
   if (dias.length < 3) a.set('dois', 'Com 2 treinos de força por semana você mantém músculo e ganha devagar.');
   if (c.dias.l === null) a.set('corre', 'Sem a corrida leve, o volume cai. Dá para completar a prova, mas a meta de tempo fica mais difícil.');
-  if (hoje) { const n = Math.round((Date.parse(c.prova) - Date.parse(hoje))/864e5); if (n < 0) a.set('passou', 'Essa data já passou. O plano entra em manutenção.'); else if (n < 63) a.set('curto', `Faltam ${n} dias para a prova e o ciclo completo tem 70. O plano começa do meio, na semana que corresponde à data.`); }
+  if (hoje) { const n = Math.round((Date.parse(c.prova) - Date.parse(hoje))/864e5); if (n < 0) a.set('passou', 'Essa data já passou. O plano entra em manutenção.'); else if (X.SEMANAS.length < 10) a.set('curto', `O plano completo tem 10 semanas. Para essa data, ele fica com ${sem(X.SEMANAS.length)}.${X.SEMANAS.length < 5 ? ' É pouco tempo para ganhar ritmo: corra para completar, sem buscar tempo.' : ''}`); }
   if (c.km > 15) a.set('meia', 'Meia maratona pede longões de até 18 km. Só siga se você já corre 8 a 9 km com conforto.');
   if (c.volume > 110) a.set('vol', 'Mais de 110% do volume aumenta o risco de lesão. Se surgir dor que muda sua passada, volte para 100%.');
   const b = X.METAS[c.plano === 'ideal' ? 'descanso' : c.plano]; if (b.kcal < 1900) a.set('baixo', `O dia mais leve fica com ${num(b.kcal,0)} kcal. Use por no máximo 4 semanas.`);

@@ -39,7 +39,7 @@ export function contexto(c, extra = {}) {
     `Séries por músculo na semana: ${Object.entries(P.series(X, c)).map(([k, v]) => `${k} ${v}`).join(', ')}`,
     `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
     `Prova: ${c.km} km em ${c.prova}. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,
-    `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Km por semana: ${X.SEMANAS.slice(0,9).map(P.kmSemana).join(', ')}`,
+    `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Plano de corrida de ${X.SEMANAS.length} semanas, km por semana: ${X.SEMANAS.map(P.kmSemana).join(', ')}`,
     `Dieta: ${c.plano}, ajuste ${c.kcal} kcal, metas ${Object.entries(X.METAS).map(([k, m]) => `${k} ${m.kcal} kcal ${m.p} g prot`).join('; ')}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,
     `Horários: ${Object.entries(c.horas).map(([k, v]) => `${k} ${hora(v)}`).join(', ')}`,
     `Pratos: ${X.REFS.map(r => `${r}: ${X.CARDAPIO[r].map(o => `${o.id}=${o.n} (${o.i.join(',')})`).join('; ')}`).join(' || ')}`,
@@ -71,7 +71,7 @@ export async function perguntar(texto, c0, extra, conversa = [], criar = null) {
       if (!usos.length) return { texto:r.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim(), c, ops, conversa:ms };
       ms.push({ role:'user', content:usos.map(u => {
         const erro = validar(u.name, u.input); if (erro) return { type:'tool_result', tool_use_id:u.id, is_error:true, content:erro };
-        try { const n = structuredClone(c); OPS[u.name].f(n, u.input); const d = P.arrumar(n), m = comparar(c, d), a = avisos(d, c, extra.hoje); c = d; if (m.length) ops.push({ op:u.name, p:u.input });
+        try { const n = structuredClone(c); OPS[u.name].f(n, u.input, extra.hoje); const d = P.arrumar(n), m = comparar(c, d), a = avisos(d, c, extra.hoje); c = d; if (m.length) ops.push({ op:u.name, p:u.input });
           return { type:'tool_result', tool_use_id:u.id, content:(m.length ? 'Proposta montada: ' + m.slice(0,30).map(x => `${x.onde}: ${x.de} -> ${x.para}`).join('; ') : 'Nada mudou: o plano já está assim.') + (a.length ? ` Avisos: ${a.join(' ')}` : '') }; }
         catch (e) { return { type:'tool_result', tool_use_id:u.id, is_error:true, content:e instanceof Recusa ? e.message : 'Não consegui aplicar com esses parâmetros.' }; }
       }) });

@@ -1,5 +1,5 @@
 // Estado e telas. As ações ficam em app.js.
-import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, REFS_DIA, DIAS, PADRAO, aplicar, arrumar, voltas, kmSemana, previsao } from './plano.js';
+import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, REFS_DIA, DIAS, PADRAO, aplicar, arrumar, inicioPara, voltas, kmSemana, previsao } from './plano.js';
 import * as R from './regras.js';
 import { hora, calibrar, relogio, LETRAS } from './ajustes.js';
 
@@ -8,9 +8,11 @@ const CHAVE = 'raia.v1';
 export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], dias:{}, opc:{}, sessao:null, backup:null };
 const ler = () => { try { return { ...structuredClone(VAZIO), ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return structuredClone(VAZIO); } };
 // Versões antigas guardavam prova, dia do longão e dieta soltos; aqui eles entram nos ajustes.
-export const migrar = S => { if (!S.cfg) S.cfg = { prova:S.prova, plano:S.plano, dias:{ ...PADRAO.dias, ...(S.longo === 0 ? { g:0 } : {}) } }; S.cfg = arrumar(S.cfg); delete S.prova; delete S.longo; delete S.plano; return S; };
+export const migrar = S => { if (!S.cfg) S.cfg = { prova:S.prova, plano:S.plano, dias:{ ...PADRAO.dias, ...(S.longo === 0 ? { g:0 } : {}) } }; S.cfg = arrumar(S.cfg); S.cfg.inicio ||= inicioPara(S.cfg.prova, R.iso(new Date())); delete S.prova; delete S.longo; delete S.plano; return S; };
 export const M = { S:migrar(ler()) };
 aplicar(M.S.cfg);
+// O início do plano precisa ficar gravado já na primeira abertura; senão ele andaria junto com os dias.
+try { if (!JSON.parse(localStorage.getItem(CHAVE) || '{}').cfg?.inicio) localStorage.setItem(CHAVE, JSON.stringify(M.S)); } catch {}
 // Grava ajustes novos e guarda os antigos para desfazer.
 export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, antes:S.cfg }, ...S.hist].slice(0, 15); S.cfg = arrumar(c); aplicar(S.cfg); salvar(); }
 export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); } catch { avisar('Não consegui salvar. Veja se o iPhone está sem espaço ou se a aba é privada.'); } };
@@ -51,7 +53,7 @@ export function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classLis
 export function folha(html) { const f = $('#folha'); f.innerHTML = `<div class="fl">${html}</div><button class="fecha" data-a="fechar" aria-label="Fechar">${FECHA}</button>`; if (!f.open) f.showModal(); f.scrollTop = 0; }
 export const fechar = () => { const f = $('#folha'); if (f.open) f.close(); };
 
-// ---------- pista oval: o plano de 10 semanas é uma volta completa ----------
+// ---------- pista oval: o plano inteiro é uma volta completa ----------
 const volta = r => { const x1 = 4+r, x2 = 356-r, y1 = 4+r, y2 = 196-r, q = (y2-y1)/2; return `M180 ${y2}H${x2-q}A${q} ${q} 0 0 0 ${x2-q} ${y1}H${x1+q}A${q} ${q} 0 0 0 ${x1+q} ${y2}H180`; };
 function pista(fr, n, t, marca, rot) {
   return `<svg class="oval" viewBox="0 0 360 200" role="img" aria-label="${esc(rot)}">
@@ -73,7 +75,7 @@ const marcar = (on, a, v, rot) => `<button class="ck" role="checkbox" aria-check
 // ---------- hoje ----------
 export function telaHoje() {
   const S = M.S, d = ui.dia, a = ag(d), s = a.semana, dw = R.data(d).getDay(), falta = R.diff(hoje(), C.prova), reg = verDia(d);
-  const seg = R.segunda(d), fr = Math.max(0, Math.min(1, 1 - R.diff(d, C.prova)/70));
+  const seg = R.segunda(d), fr = Math.max(0, Math.min(1, 1 - R.diff(d, C.prova)/(SEMANAS.length*7)));
   const semana = [0,1,2,3,4,5,6].map(i => {
     const x = R.somaDias(seg, i), w = R.data(x).getDay(), b = ag(x), txt = b.treino || (b.corrida ? R.num(b.corrida.km) : '–');
     const ok = b.treino || b.corrida ? (!b.treino || treinoFeito(x, b.treino)) && (!b.corrida || !!corridaFeita(x)) : null;
@@ -96,8 +98,8 @@ export function telaHoje() {
   const comidos = REFS_DIA.filter(r => reg.ref[r]).map(r => prato(d, r)), m = R.meta(perfil(d)), sm = k => comidos.reduce((x, p) => x+p[k], 0);
   return `<div class="m topo"><h1>${d===hoje() ? DIAS[dw] : `${CURTO[dw]}, ${dataCurta(d)}`}</h1>${d===hoje() ? `<span>${dataCurta(d)}</span>` : `<button class="lk" data-a="dia" data-v="${hoje()}">Voltar a hoje</button>`}</div>
   ${S.sessao ? `<div class="m" style="margin-top:16px"><button class="bt" data-a="retomar">Continuar o treino ${S.sessao.t}</button></div>` : ''}
-  <div style="padding:0 12px">${falta >= 0 ? pista(fr, falta, falta===1 ? 'dia para a prova' : falta===0 ? 'dias: é hoje' : 'dias para a prova', Math.max(0, s.w), `${s.rotulo}. Faltam ${falta} dias para a prova.`) : pista(1, '10', 'semanas completas', '10', 'Plano de 10 semanas completo')}</div>
-  <p class="m"><strong>${s.rotulo}.</strong> ${s.w===0 ? 'O ciclo de 10 semanas começa na segunda. Até lá, siga a semana 1 para se adaptar às trincas.' : s.nota}</p>
+  <div style="padding:0 12px">${falta >= 0 ? pista(fr, falta, falta===1 ? 'dia para a prova' : falta===0 ? 'dias: é hoje' : 'dias para a prova', Math.max(0, s.w), `${s.rotulo}. Faltam ${falta} dias para a prova.`) : pista(1, SEMANAS.length, SEMANAS.length === 1 ? 'semana completa' : 'semanas completas', SEMANAS.length, `Plano de ${SEMANAS.length} semanas completo`)}</div>
+  <p class="m"><strong>${s.rotulo}.</strong> ${s.w===0 ? 'O plano de '+SEMANAS.length+' semanas começa em '+dataCurta(R.somaDias(R.segunda(C.prova), -7*(SEMANAS.length-1)))+'. Até lá, siga a semana 1 para se adaptar às trincas.' : s.nota}</p>
   <div class="dias">${semana}</div>
   <ol class="dia">${it.map(x => `<li class="${x.ck ? 'feito' : ''}"><div class="ra">${marcar(x.ck, x.ca, x.v||'', 'Marcar '+x.t)}</div><div class="co"><button data-a="${x.a}" data-v="${x.v||''}"><h3>${esc(x.t)}</h3><small>${esc(x.s)}</small></button><small>${x.h}</small></div></li>`).join('')}</ol>
   <div class="placar"><div><b class="gr">${R.num(sm('kcal'),0)}</b><span>de ${R.num(m.kcal,0)} kcal</span></div><div><b class="gr">${R.num(sm('p'),0)} g</b><span>de ${m.p} g de proteína</span></div></div>

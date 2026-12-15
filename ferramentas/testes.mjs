@@ -107,6 +107,24 @@ test('ritmos vêm do tempo e limites são recusados', () => {
   recusa('marca', { cinco:1680, dez:3000 }, /mais rápido/); recusa('prova', { data:'2027-13-40' }, /data/); recusa('prova', { km:42 }, /5, 10, 15/); assert.throws(() => faz([op('dieta', { plano:'apertada' }), op('calorias', { delta:-400 })]), /1\.700/); recusa('proteina', { gramas:20 }, /110/);
   for (const km of [5,10,15,21.1]) { const w = N.montar(faz(op('prova', { km })).c).SEMANAS; assert.equal(w[9].g.km, km); let m = 0; for (const x of w.slice(0,9)) { const t = N.kmSemana(x); if (m) assert.ok(t <= m*1.2, `${km}: ${m} -> ${t}`); m = Math.max(m, t); } }
 });
+test('o plano de corrida se ajusta a qualquer data de prova', () => {
+  const em = (data, hoje = HOJE, c = base(), km) => A.propor(c, [op('prova', { data, km })], hoje).c, totais = c => N.montar(c).SEMANAS.map(N.kmSemana);
+  const meu = em('2027-01-30', HOJE, N.arrumar({ prova:'2027-02-28', inicio:'2026-12-14' })); assert.equal(meu.inicio, '2026-12-14'); assert.deepEqual(totais(meu), [17.5,21,23.5,24,26.5,22,17.5]);
+  assert.equal(em('2027-01-30', '2026-12-18').inicio, '2026-12-21'); // sexta: começa na segunda
+  for (const km of [5,10,15,21.1]) for (let d = 0; d < 120; d++) for (const h of ['2026-12-14','2026-12-15','2026-12-18','2026-12-20']) {
+    const prova = R.somaDias(h, d), c = em(prova, h, N.arrumar({ prova:'2026-12-01', inicio:'2026-11-30' }), km), X = N.aplicar(c), S = X.SEMANAS, n = S.length, w = R.semanaDoPlano(h, prova).w;
+    assert.ok(n >= 1 && n <= 10 && S[n-1].g.prova && S[n-1].g.km === km, prova); assert.ok(w === 0 || w === 1, `${h} ${prova} começa na semana ${w}`); assert.equal(R.semanaDoPlano(prova, prova).w, n);
+    let m = 0; for (const x of S.slice(0,-1)) { const t = N.kmSemana(x); assert.ok(!x.g.prova && x.g.km >= 3); if (m) assert.ok(t <= m*1.2 + 1e-9, `${km} km, ${n} semanas: ${m} -> ${t}`); m = Math.max(m, t); }
+    let provas = 0; for (let i = 0; i <= d; i++) { const a = R.agenda(R.somaDias(h, i), prova, c.dias); if (a.corrida?.tipo === 'prova') provas++; if (d-i > 0 && d-i <= 2 && n > 1) assert.ok(!['g','q'].includes(a.corrida?.tipo) || d-i > 2 || R.segunda(R.somaDias(h, i)) !== R.segunda(prova), `${prova} véspera`); } assert.equal(provas, 1);
+  }
+  // No meio do plano, adiar ou adiantar a prova continua de onde a pessoa está, sem voltar para a adaptação.
+  const meio = N.arrumar({ prova:'2027-01-30', inicio:'2026-12-14' }), mais = em('2027-02-13', '2027-01-06', meio); assert.equal(mais.inicio, '2026-12-14'); N.aplicar(mais); assert.equal(SEM(R.semanaDoPlano('2027-01-06', mais.prova)), '4/9');
+  const longe = em('2027-08-01', '2027-01-06', meio); N.aplicar(longe); assert.equal(R.semanaDoPlano('2027-01-06', longe.prova).w, 0);
+  // Depois da prova, marcar outra começa um plano novo.
+  assert.equal(em('2027-03-20', '2027-02-02', meio).inicio, '2027-02-01');
+  N.aplicar(N.PADRAO);
+});
+const SEM = s => /(\d+) de (\d+)/.exec(s.rotulo).slice(1).join('/');
 test('comida: o que não come some, e as porções continuam na meta', () => {
   const ver = c => { const X = N.montar(c); for (const pf of ['apertada','mediana','treino','descanso','longo']) { let k = 0, p = 0; for (const r of X.REFS) { const o = X.CARDAPIO[r][0], q = o.q[pf]; o.i.forEach((a, i) => { assert.ok(!c.fora.includes(a), a); assert.ok(q[i] > 0); k += X.ALIMENTOS[a].v[0]*q[i]/100; p += X.ALIMENTOS[a].v[1]*q[i]/100; }); } const m = X.METAS[pf]; assert.ok(Math.abs(k/m.kcal-1) < .09, `${pf} ${k} ${m.kcal}`); assert.ok(p > m.p*.88, `${pf} prot ${p} ${m.p}`); } };
   for (const f of [['atum'],['iogurte','minas','whey'],['pao','paoint','macarrao','aveia'],['ovo'],['frango','patinho','moida']]) ver(faz(op('nao_como', { alimentos:f })).c);
