@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 21/12/2026: versão `raia-6` no ar, com a tela de perfil em tela inteira. A `raia-7`, pronta no computador e ainda não publicada, traz Montar meu treino. 51 testes passando e conferida no navegador em tamanho de celular; falta testar no iPhone.
+Estado em 21/12/2026: versão `raia-7` no ar, com Montar meu treino e a tela de perfil em tela inteira. 51 testes passando e conferida no navegador em tamanho de celular; falta testar no iPhone.
 
 ## Tela de perfil: como ficou
 - [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
