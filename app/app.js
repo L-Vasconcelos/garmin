@@ -201,6 +201,15 @@ document.addEventListener('visibilitychange', () => {
 });
 let largura = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== largura) { largura = innerWidth; if (ui.aba === 'evolucao') desenhar(); } });
+// No iPhone o teclado cobre o fim da tela sem encolher a página. Com ele aberto, a folha ocupa só a parte que continua visível.
+const vv = window.visualViewport;
+function teclado() {
+  const r = document.documentElement, on = innerHeight - vv.height > 120;
+  r.classList.toggle('teclado', on); if (!on) return;
+  r.style.setProperty('--vvh', `${vv.height}px`); r.style.setProperty('--vvt', `${vv.offsetTop}px`);
+  const a = document.activeElement; if (a?.closest('#folha') && a.matches('input, textarea, select')) a.scrollIntoView({ block:'nearest' });
+}
+vv?.addEventListener('resize', teclado); vv?.addEventListener('scroll', teclado);
 
 acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar });
 desenhar();

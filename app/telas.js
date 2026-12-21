@@ -19,7 +19,7 @@ export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M
 export const hoje = () => R.iso(new Date());
 // Primeira abertura: ninguém usou nada ainda. Só aí a tela de perfil aparece sozinha.
 export const estreia = S => !S.visto && !S.cfg.perfil && !S.sessao && ['treinos','corridas','pesos','cinturas','hist'].every(k => !S[k].length) && !Object.keys(S.dias).length;
-export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', dia:hoje(), treino:null, ex:null, parte:'treino', volta:'hoje' };
+export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', dia:hoje(), treino:null, ex:null, parte:'treino', volta:'hoje', antes:null };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -52,7 +52,7 @@ const minutos = x => Math.max(1, Math.round((x.fim - x.ini)/6e4));
 
 let tAviso;
 export function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), 4200); }
-export function folha(html) { const f = $('#folha'); f.innerHTML = `<div class="fl">${html}</div><button class="fecha" data-a="fechar" aria-label="Fechar">${FECHA}</button>`; if (!f.open) f.showModal(); f.scrollTop = 0; }
+export function folha(html) { const f = $('#folha'); f.innerHTML = `<div class="fl">${html}</div><button class="fecha" data-a="fechar" aria-label="Fechar" autofocus>${FECHA}</button>`; if (!f.open) f.showModal(); f.scrollTop = 0; }
 export const fechar = () => { const f = $('#folha'); if (f.open) f.close(); };
 
 // ---------- pista oval: o plano inteiro é uma volta completa ----------

@@ -22,3 +22,4 @@ A cada publicação, aumente `VERSAO` em `app/sw.js`; sem isso o iPhone continua
 1. Abra o endereço no Safari.
 2. Toque em Compartilhar e depois em Adicionar à Tela de Início.
 3. Abra pelo ícone uma vez com internet. Depois disso funciona offline.
+4. Na primeira abertura, preencha peso, altura, idade e sexo para a dieta ser calculada para você (dá para pular e mudar depois em Evolução > Ajustar plano > Seus dados).

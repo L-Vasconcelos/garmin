@@ -1,12 +1,13 @@
 # Pendências
 
-Estado em 15/12/2026: versão `raia-5` publicada, com a tela de perfil, 44 testes passando e conferida no navegador em tamanho de celular. Falta testar no iPhone.
+Estado em 21/12/2026: versão `raia-5` no ar desde 15/12. A `raia-6`, pronta no computador e ainda não publicada, corrige a tela de perfil no iPhone: ela não ocupava a tela toda e o teclado a empurrava. 44 testes passando, conferida no navegador em tamanho de celular; falta testar no iPhone.
 
 ## Tela de perfil: como ficou
 - [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
 - [x] Calorias, proteína e porções calculadas para descanso, treino e longão e para as dietas Ideal, Apertada e Mediana (`app/perfil.js`).
 - [x] Quem já usa o app só vê um convite. A dieta muda depois da prévia e dá para desfazer. Cópias antigas continuam abrindo.
 - [x] Dados só no aparelho e na cópia de segurança. O que está guardado no perfil não vai para o assistente com IA.
+- [x] `raia-6`: o perfil abre em tela inteira, com Voltar, de qualquer lugar do app. As folhas com campos não abrem mais o teclado sozinhas e, com ele aberto, ocupam só a parte visível da tela.
 
 Regras decididas em 15/12/2026:
 - Gasto em repouso pela fórmula de Mifflin-St Jeor, vezes 1,35 no descanso, 1,5 no treino e 1,6 no longão. Os multiplicadores são estimativa; a balança corrige.

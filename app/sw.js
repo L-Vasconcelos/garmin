@@ -1,5 +1,5 @@
 // Guarda o app e as fontes no aparelho para funcionar sem internet. Mude VERSAO a cada publicação.
-const VERSAO = 'raia-5';
+const VERSAO = 'raia-6';
 const ARQ = ['./','index.html','app.css','app.js','telas.js','telas-ajustar.js','regras.js','plano.js','ajustes.js','porcoes.js','perfil.js','saude.js','assistente.js','vendor/anthropic.js','dados-treino.js','dados-dieta.js','manifest.webmanifest','icones/icone-180.png','icones/icone-192.png','icones/icone-512.png'];
 const FONTE = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap';
 

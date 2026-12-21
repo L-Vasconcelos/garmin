@@ -207,6 +207,8 @@ form:not(:has([name=sexo][value=f]:checked)) .gest{display:none}
 /* folha */
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:88dvh;background:#fff;color:var(--tinta);border-radius:8px 8px 0 0;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:rgb(20 14 10/.6)}
+html:has(dialog[open]){overflow:hidden}
+.teclado dialog{position:fixed;inset:var(--vvt) 0 auto;margin:0 auto;height:var(--vvh);max-height:none;border-radius:0}
 dialog[open]{animation:sobe .22s ease-out}@keyframes sobe{from{transform:translateY(40px);opacity:0}}
 .fl{padding:24px 20px calc(var(--base) + 22px);display:grid;gap:16px}
 .fl h2{padding-right:44px}
