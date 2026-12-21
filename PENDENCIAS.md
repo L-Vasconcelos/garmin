@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 21/12/2026: versão `raia-7` no ar, com Montar meu treino e a tela de perfil em tela inteira. 51 testes passando e conferida no navegador em tamanho de celular; falta testar no iPhone.
+Estado em 21/12/2026: versão `raia-7` no ar, com Montar meu treino e a tela de perfil em tela inteira. 51 testes passando e conferida no navegador em tamanho de celular; Montar meu treino e o perfil testados no iPhone pelo usuário em 21/12/2026, tudo certo.
 
 ## Tela de perfil: como ficou
 - [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
@@ -31,8 +31,8 @@ Regras decididas em 21/12/2026:
 - Treino que cansa a perna não cai no mesmo dia nem na véspera dos tiros e do longão, quando os dias escolhidos permitem.
 
 ## 1. Testar no aparelho
-- [ ] Montar meu treino no iPhone: responder o questionário, conferir a prévia, fazer um treino em séries tradicionais e voltar ao original.
-- [ ] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
+- [x] Montar meu treino no iPhone: responder o questionário, conferir a prévia, fazer um treino em séries tradicionais e voltar ao original.
+- [x] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
 - [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
 - [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
