@@ -1,5 +1,5 @@
 // Regras puras (sem tela), testadas em ferramentas/testes.mjs
-import { SEMANAS, ZERO, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, voltas } from './plano.js';
+import { SEMANAS, ZERO, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, LETRAS, voltas } from './plano.js';
 
 const DIA = 864e5;
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -14,14 +14,14 @@ export function semanaDoPlano(dia, prova) {
   if (w < 1) return { w: 0, rotulo:'Semana zero', ...ZERO };
   return { w, rotulo:`Semana ${w} de ${n}`, ...SEMANAS[w-1] };
 }
-// O que cai em cada dia. D: dia da semana de cada treino (A, B, C, D) e corrida (q tiros, l leve, g longão); null = não tem.
+// O que cai em cada dia. D: dia da semana de cada treino (A a F) e corrida (q tiros, l leve, g longão); null = não tem.
 export function agenda(dia, prova, D = PADRAO.dias, dfixo = false) {
   const s = semanaDoPlano(dia, prova), dow = data(dia).getDay(), semanaProva = s.w === SEMANAS.length, falta = diff(dia, prova);
   const a = { treino:null, corrida:null, extra:false, semana:s };
   if (dia === prova) { a.corrida = { tipo:'prova', n:'Prova', km:s.g.km, r:'prova' }; return a; }
-  // Na semana da prova não há treino C, D nem longão, e nada pesado nos 2 dias anteriores.
+  // Na semana da prova só há os treinos A e B, sem longão, e nada pesado nos 2 dias anteriores.
   const vespera = semanaProva && falta > 0 && falta <= 2;
-  for (const t of ['A','B','C','D']) if (D[t] === dow && !(semanaProva && (t > 'B' || vespera))) { if (t === 'D' && !dfixo) a.extra = true; else a.treino = t; }
+  for (const t of LETRAS) if (D[t] === dow && !(semanaProva && (t > 'B' || vespera))) { if (t === 'D' && !dfixo) a.extra = true; else a.treino = t; }
   if (s.l && D.l === dow && !(semanaProva && falta === 1)) a.corrida = { tipo:'l', n:'Corrida leve', km:s.l.km, r:'leve', x:s.l.x };
   if (s.q && D.q === dow && !vespera) a.corrida = { tipo:'q', ...s.q };
   if (D.g === dow && !semanaProva) a.corrida = { tipo:'g', n:'Longão', km:s.g.km, r:'leve', x:s.g.x };
@@ -53,11 +53,12 @@ export const tempo = s => { s = Math.round(s); const h = Math.floor(s/3600), m =
 export const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
 export const lerNum = s => { const n = parseFloat(String(s).replace(/\./g, (m, i, t) => t.includes(',') ? '' : '.').replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
-// Posição da sessão a partir de quantas séries já foram feitas. Cada volta tem 3 raias; uma trinca pode ter volta a mais ou a menos.
+// Posição da sessão a partir de quantas séries já foram feitas. Cada volta tem uma raia por exercício do bloco (1 a 3);
+// um bloco pode ter volta a mais ou a menos.
 export function posicao(feitas, tri, v) {
-  const n = tri.map(x => voltas(x, v)), total = n.reduce((a, b) => a+b*3, 0); if (feitas >= total) return { fim:true, total };
-  let t = 0, r = feitas; while (r >= n[t]*3) r -= n[t++]*3;
-  return { fim:false, total, t, v:Math.floor(r/3), l:r%3, de:n[t] };
+  const n = tri.map(x => voltas(x, v)), k = tri.map(x => x.ex.length), total = n.reduce((a, b, i) => a+b*k[i], 0); if (feitas >= total) return { fim:true, total };
+  let t = 0, r = feitas; while (r >= n[t]*k[t]) { r -= n[t]*k[t]; t++; }
+  return { fim:false, total, t, v:Math.floor(r/k[t]), l:r%k[t], de:n[t] };
 }
 export const ultimaVez = (treinos, ex) => {
   for (let i = treinos.length-1; i >= 0; i--) { const s = treinos[i].log.filter(x => x.ex === ex && x.reps > 0); if (s.length) return { d:treinos[i].d, s }; }
@@ -95,3 +96,11 @@ export function pesoMudou(pesos, perfil, hoje) {
   const m = Math.round(l.reduce((s, p) => s + p.kg, 0)/l.length*10)/10; return Math.abs(m - perfil.kg) >= 3 ? m : null;
 }
 export const mediaMovel = (pesos, n = 7) => pesos.map(p => { const j = pesos.filter(q => { const k = diff(q.d, p.d); return k >= 0 && k < n; }); return { d:p.d, kg:j.reduce((s,q) => s+q.kg, 0)/j.length }; });
+
+// Carga parada: nas últimas 3 semanas, a maioria dos exercícios não passou da melhor marca das 3 semanas anteriores.
+// A marca junta carga e repetições (fórmula de Epley); sem carga, valem as repetições. Só conta exercício feito nas duas janelas.
+export function estagnou(treinos, exs, hoje) {
+  const ini = somaDias(hoje, -21), antes = somaDias(hoje, -42), melhor = (e, a, b) => Math.max(0, ...treinos.filter(t => t.d >= a && t.d < b).flatMap(t => t.log.filter(x => x.ex === e && x.reps > 0).map(x => x.kg ? x.kg*(1 + x.reps/30) : x.reps)));
+  const l = [...new Set(exs)].map(e => [melhor(e, antes, ini), melhor(e, ini, somaDias(hoje, 1))]).filter(([a, b]) => a && b), parados = l.filter(([a, b]) => b <= a*1.005).length;
+  return l.length >= 4 && parados >= l.length*.6;
+}

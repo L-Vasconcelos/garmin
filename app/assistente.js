@@ -2,7 +2,7 @@
 // Ele nunca grava nada. As mudanças rodam em uma cópia dos ajustes e só valem depois que você confere e aplica.
 // A chave da API é sua, fica só neste aparelho (fora da cópia de segurança) e vai apenas para api.anthropic.com.
 import * as P from './plano.js';
-import { OPS, LETRAS, comparar, avisos, Recusa, hora } from './ajustes.js';
+import { OPS, comparar, avisos, Recusa, hora } from './ajustes.js';
 
 const CH = 'raia.chave', MO = 'raia.modelo';
 export const MODELOS = { 'claude-opus-5-5':'Opus 5.5, entende melhor', 'claude-sonnet-5-5':'Sonnet 5.5, intermediário', 'claude-haiku-5-5':'Haiku 5.5, o mais barato' };
@@ -35,8 +35,9 @@ Responda em português do Brasil, em até três frases simples, sem listas, sem 
 export function contexto(c, extra = {}) {
   const X = P.montar(c), ids = l => l.map(([k, x]) => `${k}=${x.n}`).join('; ');
   return [`Hoje: ${extra.hoje}, ${P.DIAS[new Date(extra.hoje+'T12:00').getDay()].toLowerCase()}. ${extra.semana || ''}`,
-    ...LETRAS.map(t => `Treino ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `trinca ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} voltas, ${x.desc}s`).join(' | ')}`),
-    `Dias (0 domingo a 6 sábado): ${JSON.stringify(c.dias)}; treino D ${c.dfixo ? 'fixo' : 'opcional'}`,
+    `Formato do treino de força: ${c.prog ? `montado no questionário (${c.prog.estilo === 'serie' ? 'séries tradicionais' : 'trincas'}, objetivo ${c.prog.obj}, ${c.prog.min} min, nível ${c.prog.nivel})` : 'trincas do plano original'}`,
+    ...Object.keys(X.TREINOS).map(t => `Treino ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `${P.bloco(x).toLowerCase()} ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} voltas, ${x.desc}s`).join(' | ')}`),
+    `Dias (0 domingo a 6 sábado): ${JSON.stringify(c.dias)}; treino D ${c.prog || c.dfixo ? 'fixo' : 'opcional'}`,
     `Séries por músculo na semana: ${Object.entries(P.series(X, c)).map(([k, v]) => `${k} ${v}`).join(', ')}`,
     `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
     `Prova: ${c.km} km em ${c.prova}. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,

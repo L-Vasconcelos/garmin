@@ -3,7 +3,8 @@
 App de treino em trincas, corrida e dieta para iPhone. Funciona sem internet e guarda os dados só no aparelho.
 
 - `app/`: o app (HTML, CSS e JavaScript puros, sem etapa de build).
-- `app/plano.js`: plano em uso, ou seja, o plano base mais os ajustes da pessoa.
+- `app/plano.js`: plano em uso, ou seja, o plano base mais os ajustes da pessoa. O treino de força é o original (trincas A, B, C e D opcional) ou o montado no questionário (`prog`, de 2 a 6 treinos).
+- `app/montador.js`: monta um treino novo pelas respostas de Montar meu treino (objetivo, dias, tempo, formato e experiência). Só regras, sem internet.
 - `app/ajustes.js`: cada mudança possível, com as regras que a recusam, o antes e depois e os avisos. Botões, texto livre e assistente passam por aqui.
 - `app/assistente.js`: assistente opcional com a API da Anthropic. A chave é digitada por quem usa e fica no aparelho.
 - `app/saude.js`: lê o texto do app Atalhos e o arquivo exportado do app Saúde.

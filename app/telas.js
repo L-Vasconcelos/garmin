@@ -1,11 +1,11 @@
 // Estado e telas. As ações ficam em app.js.
-import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, REFS_DIA, SEMCONTA, DIAS, PADRAO, aplicar, arrumar, inicioPara, voltas, kmSemana, previsao } from './plano.js';
+import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, REFS_DIA, SEMCONTA, DIAS, PADRAO, aplicar, arrumar, inicioPara, voltas, kmSemana, previsao, bloco } from './plano.js';
 import * as R from './regras.js';
-import { hora, calibrar, relogio, LETRAS, SEM_CONTA } from './ajustes.js';
+import { hora, calibrar, relogio, SEM_CONTA } from './ajustes.js';
 
 // ---------- estado ----------
 const CHAVE = 'raia.v1';
-export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], dias:{}, opc:{}, sessao:null, backup:null, visto:null };
+export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], dias:{}, opc:{}, sessao:null, backup:null, visto:null, adiado:null };
 const ler = () => { try { return { ...structuredClone(VAZIO), ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return structuredClone(VAZIO); } };
 // Versões antigas guardavam prova, dia do longão e dieta soltos; aqui eles entram nos ajustes.
 export const migrar = S => { if (!S.cfg) S.cfg = { prova:S.prova, plano:S.plano, dias:{ ...PADRAO.dias, ...(S.longo === 0 ? { g:0 } : {}) } }; S.cfg = arrumar(S.cfg); S.cfg.inicio ||= inicioPara(S.cfg.prova, R.iso(new Date())); delete S.prova; delete S.longo; delete S.plano; return S; };
@@ -101,8 +101,8 @@ export function telaHoje() {
   return `<div class="m topo"><h1>${d===hoje() ? DIAS[dw] : `${CURTO[dw]}, ${dataCurta(d)}`}</h1>${d===hoje() ? `<span>${dataCurta(d)}</span>` : `<button class="lk" data-a="dia" data-v="${hoje()}">Voltar a hoje</button>`}</div>
   ${S.sessao ? `<div class="m" style="margin-top:16px"><button class="bt" data-a="retomar">Continuar o treino ${S.sessao.t}</button></div>` : ''}
   <div style="padding:0 12px">${falta >= 0 ? pista(fr, falta, falta===1 ? 'dia para a prova' : falta===0 ? 'dias: é hoje' : 'dias para a prova', Math.max(0, s.w), `${s.rotulo}. Faltam ${falta} dias para a prova.`) : pista(1, SEMANAS.length, SEMANAS.length === 1 ? 'semana completa' : 'semanas completas', SEMANAS.length, `Plano de ${SEMANAS.length} semanas completo`)}</div>
-  <p class="m"><strong>${s.rotulo}.</strong> ${s.w===0 ? 'O plano de '+SEMANAS.length+' semanas começa em '+dataCurta(R.somaDias(R.segunda(C.prova), -7*(SEMANAS.length-1)))+'. Até lá, siga a semana 1 para se adaptar às trincas.' : s.nota}</p>
-  <div class="dias">${semana}</div>
+  <p class="m"><strong>${s.rotulo}.</strong> ${s.w===0 ? 'O plano de '+SEMANAS.length+' semanas começa em '+dataCurta(R.somaDias(R.segunda(C.prova), -7*(SEMANAS.length-1)))+'. Até lá, siga a semana 1 para se adaptar '+(emSeries() ? 'ao treino' : 'às trincas')+'.' : emSeries() ? s.nota.replace('voltas por trinca', 'séries por exercício') : s.nota}</p>
+  <div class="dias">${semana}</div>${d === hoje() ? avisoTroca() : ''}
   <ol class="dia">${it.map(x => `<li class="${x.ck ? 'feito' : ''}"><div class="ra">${marcar(x.ck, x.ca, x.v||'', 'Marcar '+x.t)}</div><div class="co"><button data-a="${x.a}" data-v="${x.v||''}"><h3>${esc(x.t)}</h3><small>${esc(x.s)}</small></button><small>${x.h}</small></div></li>`).join('')}</ol>
   ${SEMCONTA ? '' : `<div class="placar"><div><b class="gr">${R.num(sm('kcal'),0)}</b><span>de ${R.num(m.kcal,0)} kcal</span></div><div><b class="gr">${R.num(sm('p'),0)} g</b><span>de ${m.p} g de proteína</span></div></div>${C.perfil ? '' : '<p class="m sub">Essa meta é de exemplo. <button class="lk" data-a="aj" data-v="perfil">Calcular a minha</button></p>'}`}
   ${a.extra && !a.treino ? `<p class="m sub">Sobrou energia e o sono está em dia? Dá para fazer o treino extra no almoço.</p><div class="m"><button class="lk" data-a="vertreino" data-v="D">Ver treino extra</button></div>` : ''}
@@ -113,9 +113,23 @@ export function telaHoje() {
 const ordemTreino = () => {
   const a = ag(hoje()), seg = R.segunda(hoje());
   if (a.treino && !treinoFeito(hoje(), a.treino)) return a.treino;
-  return LETRAS.filter(t => C.dias[t] !== null && (t !== 'D' || C.dfixo)).find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || 'A';
+  return Object.keys(TREINOS).filter(t => C.dias[t] !== null && !TREINOS[t].extra).find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || 'A';
 };
-const voltasTexto = (tri, v) => { const n = tri.map(x => voltas(x, v)); return new Set(n).size === 1 ? `${n[0]} voltas em cada trinca` : `Voltas por trinca: ${n.join(', ')}`; };
+// Treino montado em séries tradicionais: os textos do plano, escritos para trincas, falam de séries.
+const emSeries = () => C.prog?.estilo === 'serie';
+const voltasTexto = (tri, v) => {
+  const n = tri.map(x => voltas(x, v)), so = tri.every(x => x.ex.length === 1), b = tri.every(x => x.ex.length === 3) ? 'trinca' : 'bloco';
+  return so ? (new Set(n).size === 1 ? `${n[0]} séries de cada exercício` : `Séries por exercício: ${n.join(', ')}`) : new Set(n).size === 1 ? `${n[0]} voltas em cada ${b}` : `Voltas por ${b}: ${n.join(', ')}`;
+};
+// Hora de trocar de treino: o mesmo treino há 12 semanas ou a carga parada. O app nunca troca sozinho; "Agora não" cala o aviso por 2 semanas.
+export function horaDeTrocar() {
+  const S = M.S, h = hoje(), desde = C.prog?.d || C.inicio; if (!desde || (S.adiado && R.diff(S.adiado, h) < 14)) return null;
+  const sem = Math.floor(R.diff(desde, h)/7), exs = Object.values(TREINOS).filter(w => !w.extra).flatMap(w => w.tri.flatMap(x => x.ex));
+  const motivo = sem >= 12 ? `Você está no mesmo treino há ${sem} semanas.` : R.estagnou(S.treinos, exs, h) ? 'Nas últimas 3 semanas a carga parou de subir na maioria dos exercícios.' : null;
+  if (!motivo) return null; const falta = R.diff(h, C.prova);
+  return `${motivo} ${falta >= 0 && falta <= 21 ? `Sua prova é em ${falta} ${falta === 1 ? 'dia' : 'dias'}: espere ela passar para trocar.` : 'Um treino novo dá outro estímulo ao corpo.'}`;
+}
+const avisoTroca = () => { const t = horaDeTrocar(); return t ? `<div class="troca"><p><strong>Hora de pensar em outro treino.</strong> ${t}</p><div class="linkis"><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button><button class="lk" data-a="adiar">Agora não</button></div></div>` : ''; };
 export function telaTreino() {
   const S = M.S, t = ui.treino || ordemTreino(), T = TREINOS[t], s = ag(hoje()).semana, v = s.v, seg = R.segunda(hoje()); ui.mostrado = t;
   const linha = (e, j) => {
@@ -123,12 +137,13 @@ export function telaTreino() {
     const nota = g.sobe ? `Subir para ${R.num(g.kg)} ${unidade(E)}` : g.kg ? `Última carga: ${R.num(g.kg)} ${unidade(E)}` : 'Ver como fazer';
     return `<button class="raia" data-a="ver" data-v="${e}"><span class="num">${j+1}</span><span><h3>${E.n}</h3><small>${nota}</small></span><span class="fx">${E.r.join('–')}${E.u==='s' ? ' s' : ''}</span></button>`;
   };
-  return `<h1 class="m">Treino ${T.extra ? 'extra' : t}</h1>
-  <div class="letras">${Object.entries(TREINOS).map(([k, x]) => `<button data-a="vertreino" data-v="${k}" aria-pressed="${k===t}" aria-label="${x.n}">${S.treinos.some(y => y.t===k && y.d>=seg) ? 'feito' : x.extra ? 'extra' : C.dias[k]===null ? 'sem dia' : CURTO[C.dias[k]]}<b>${x.extra ? '+' : k}</b></button>`).join('')}</div>
+  const n = Object.keys(TREINOS).length;
+  return `<h1 class="m">Treino ${T.extra ? 'extra' : t}</h1>${avisoTroca()}
+  <div class="letras" data-n="${n}" style="grid-template-columns:repeat(${n},1fr)">${Object.entries(TREINOS).map(([k, x]) => `<button data-a="vertreino" data-v="${k}" aria-pressed="${k===t}" aria-label="${x.n}">${S.treinos.some(y => y.t===k && y.d>=seg) ? 'feito' : x.extra ? 'extra' : C.dias[k]===null ? 'sem dia' : CURTO[C.dias[k]]}<b>${x.extra ? '+' : k}</b></button>`).join('')}</div>
   <p class="m" style="margin-top:16px"><strong>${T.foco}.</strong> ${voltasTexto(T.tri, v)}, cerca de ${Math.round(v===2 ? 5 + (T.min-5)*.67 : T.min)} minutos. Pare cada série quando ainda sobrar ${sobra(s.rir)}.</p>
-  <p class="m sub">${AQUECER}</p>
-  <div class="m linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button></div>
-  ${T.tri.map((x, i) => `<section class="tri"><header><h2>Trinca ${i+1}</h2><span>${x.onde}<br>Descanso de ${x.desc} s a cada volta</span></header><div class="raias">${x.ex.map(linha).join('')}</div></section>`).join('')}
+  <p class="m sub">${emSeries() ? AQUECER.replace('uma volta leve da primeira trinca', 'uma série leve do primeiro exercício') : AQUECER}</p>
+  <div class="m linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div>
+  ${T.tri.map((x, i) => `<section class="tri"><header><h2>${bloco(x)} ${i+1}</h2><span>${x.onde}<br>Descanso de ${x.desc} s ${x.ex.length === 1 ? 'entre as séries' : 'a cada volta'}</span></header><div class="raias">${x.ex.map(linha).join('')}</div></section>`).join('')}
   <div class="fixo"><button class="bt" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? `Continuar o treino ${S.sessao.t}` : 'Começar treino'}</button></div>`;
 }
 
@@ -150,15 +165,15 @@ export function telaSessao() {
     <div class="passo"><button data-a="rep" data-v="-${pr}" aria-label="Menos ${pr}">−</button><label><input id="irep" inputmode="numeric" autocomplete="off" value="${reps}" aria-label="${seg ? 'Segundos' : 'Repetições'}"> ${seg ? 'seg' : 'reps'}</label><button data-a="rep" data-v="${pr}" aria-label="Mais ${pr}">+</button></div>
     <div class="linkis"><button class="lk" data-a="ver" data-v="${e}">Como fazer</button><button class="lk" data-a="trocar" data-v="${p.t}-${l}">Trocar</button><button class="lk" data-a="pular">Pular</button></div></div></div>`;
   }).join('');
-  const prox = p.l < 2 ? EX[exs[p.l+1]].n : p.v < p.de-1 || p.t < T.tri.length-1 ? 'descanso' : 'fim do treino';
-  return `<div class="sessao"><div class="sbar"><span><span class="gr">Trinca ${p.t+1} de ${T.tri.length}</span><br>Volta ${p.v+1} de ${p.de}, <span id="crono"></span></span><span class="linkis">${z.log.length ? '<button class="lk" data-a="desfazer">Desfazer</button>' : ''}<button class="lk" data-a="sair">Sair</button></span></div>
+  const prox = p.l < exs.length-1 ? EX[exs[p.l+1]].n : p.v < p.de-1 || p.t < T.tri.length-1 ? 'descanso' : 'fim do treino';
+  return `<div class="sessao"><div class="sbar"><span><span class="gr">${bloco(X)} ${p.t+1} de ${T.tri.length}</span><br>${X.ex.length === 1 ? 'Série' : 'Volta'} ${p.v+1} de ${p.de}, <span id="crono"></span></span><span class="linkis">${z.log.length ? '<button class="lk" data-a="desfazer">Desfazer</button>' : ''}<button class="lk" data-a="sair">Sair</button></span></div>
   <div class="sraias">${linhas}</div><div class="m" style="padding-top:14px"><button class="bt duas" data-a="feita">Série feita<small>A seguir: ${prox}</small></button></div></div>`;
 }
 function telaDescanso(p, T) {
   const X = T.tri[p.t], z = M.S.sessao, e = EX[z.troca[`${p.t}-0`] || X.ex[0]];
   return `<div class="descanso"><div class="sbar"><span class="gr">Descanso</span><button class="lk" data-a="desfazer">Desfazer última</button></div>
   <div style="padding:0 12px">${pista(0, '', '', '', 'Cronômetro de descanso')}</div>
-  <div class="m"><p>${p.v === 0 ? `Próxima trinca: ${X.onde.toLowerCase()}` : `Volta ${p.v+1} de ${p.de}`}</p><h2 style="margin-top:6px">${e.n}</h2></div>
+  <div class="m"><p>${p.v === 0 ? (X.ex.length === 1 ? 'Próximo exercício' : `Próxima ${bloco(X).toLowerCase()}: ${X.onde.toLowerCase()}`) : `${X.ex.length === 1 ? 'Série' : 'Volta'} ${p.v+1} de ${p.de}`}</p><h2 style="margin-top:6px">${e.n}</h2></div>
   <div class="m"><div class="dupla" style="margin-bottom:10px"><button class="bt vaz" data-a="mais" data-v="-15">−15 s</button><button class="bt vaz" data-a="mais" data-v="15">+15 s</button></div><button class="bt" data-a="voltar">Começar agora</button></div></div>`;
 }
 

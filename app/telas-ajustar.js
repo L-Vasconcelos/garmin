@@ -1,9 +1,10 @@
 // Telas de ajuste: pedido em texto livre, botões, prévia com antes e depois, histórico. E a entrada de dados do iPhone.
-import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, arrumar, montar, aplicar, series, opcoesTroca } from './plano.js';
+import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, NIVEIS, ESTILOS, arrumar, montar, aplicar, series, opcoesTroca, bloco } from './plano.js';
 import * as R from './regras.js';
 import { propor, entender, onde, hora, relogio, comparar, avisos as verAvisos, perfilTexto, Recusa, LETRAS } from './ajustes.js';
 import { lerTexto, lerArquivo, cruzar, marcas } from './saude.js';
 import { faixaProt } from './perfil.js';
+import { TEMPOS } from './montador.js';
 import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, avisar, folha, fechar, ajustar, REF } from './telas.js';
 
 const A = {}; // desenhar, ir, erroFolha e guardar chegam de app.js
@@ -17,8 +18,9 @@ const PARTES = { treino:'Treino', corrida:'Corrida', comida:'Comida', rotina:'Ro
 const diasDe = l => l.filter(k => C.dias[k] !== null && (k !== 'D' || C.dfixo)).sort((a, b) => (C.dias[a]+6)%7 - (C.dias[b]+6)%7).map(k => `${k.length && LETRAS.includes(k) ? k+' ' : ''}${CURTO[C.dias[k]]}`).join(', ');
 const LINHAS = {
   treino:() => [
+    ['montar', 'Montar meu treino', C.prog ? `${ESTILOS[C.prog.estilo]}, ${Object.keys(C.prog.T).length} dias, ${C.prog.min} min. Toque para refazer` : 'Questionário: objetivo, dias, tempo e formato'],
     ['exercicios', 'Exercícios', Object.keys(C.slots).length ? `${Object.keys(C.slots).length} ${Object.keys(C.slots).length > 1 ? 'trocados' : 'trocado'} por você` : 'Trocar, incluir um seu, mudar repetições'],
-    ['tempo', 'Tempo por treino', C.tempo ? `Até ${C.tempo} minutos` : 'Cerca de 43 minutos'],
+    ['tempo', 'Tempo por treino', C.tempo ? `Até ${C.tempo} minutos` : `Cerca de ${C.prog?.min || 43} minutos`],
     ['poupar', 'Dor ou lesão', C.poupar.length ? `Poupando ${C.poupar.map(k => PARTE_CORPO[k].toLowerCase()).join(', ')}` : 'Nada para poupar'],
     ['foco', 'Músculo em foco', C.foco ? FOCOS[C.foco][0] : 'Equilibrado'],
     ['equipamento', 'Equipamento', EQUIP[C.equip]],
@@ -73,19 +75,46 @@ export const telaPerfil = () => `<div class="entrada">${ui.antes ? `<div class="
   <div class="peito" style="margin-top:22px"><form data-f="op" data-op="perfil" class="fo">${camposPerfil()}<button class="bt esc">Ver como fica</button></form>${CUIDADO_PERFIL}</div>
   ${ui.antes ? (C.perfil ? '<div class="m" style="margin-top:14px"><button class="lk" data-a="apagarperfil">Apagar meus dados</button></div>' : '') : '<div class="m" style="margin-top:14px"><button class="bt vaz" data-a="pularperfil">Pular por agora</button><p class="sub">Sem isso, a dieta aparece com quantidades de exemplo.</p></div>'}</div>`;
 const VOLTA = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+// ---------- montar meu treino: questionário em tela inteira, uma pergunta por vez ----------
+const OBJ_TXT = { gordura:['Perder gordura sem perder músculo', 'De 6 a 15 repetições e descanso mais curto. A dieta faz o resto.'], massa:['Ganhar massa muscular', 'De 6 a 15 repetições, perto de 10 a 20 séries por músculo na semana.'], forca:['Ficar mais forte', 'Cargas altas: de 4 a 6 repetições nos exercícios principais e descanso longo.'], condic:['Condicionamento e resistência', 'Mais repetições e pouco descanso. Combina com a corrida.'] };
+const linhaQ = (nome, v, t, sub, on) => `<label class="traz"><input type="radio" name="${nome}" value="${v}" ${on ? 'checked' : ''}><span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+const perguntas = () => {
+  const p = C.prog, semana = DOW.map(d => [String(d), CURTO[d]]), forca = Object.keys(TREINOS).filter(t => C.dias[t] !== null && !TREINOS[t].extra).map(t => String(C.dias[t]));
+  return [
+    ['Qual é o seu objetivo agora?', '', Object.entries(OBJ_TXT).map(([k, [t, x]]) => linhaQ('obj', k, t, x, p?.obj === k)).join('')],
+    ['Em quais dias dá para fazer musculação?', 'De 2 a 6 dias. Com 2 ou 3, cada treino pega o corpo inteiro. Com 4 ou mais, alterna superior e inferior; em séries tradicionais, 5 ou 6 dias dividem por grupos musculares.', opcoes('forca', semana, forca)],
+    ['E em quais dias você corre?', 'De 1 a 3 dias. O plano da prova continua, e a perna pesada não cai na véspera dos tiros nem do longão.', opcoes('corrida', semana, ['q','l','g'].filter(k => C.dias[k] !== null).map(k => String(C.dias[k])))],
+    ['Quanto tempo você tem por treino?', 'Contando o aquecimento.', opcoes('min', TEMPOS.map(m => [String(m), `${m} min`]), [String(p?.min || (TEMPOS.includes(C.tempo) ? C.tempo : 45))], 'radio')],
+    ['Como prefere fazer os exercícios?', '', linhaQ('estilo', 'trinca', 'Trincas', `Três exercícios em sequência e descanso no fim da volta. Rende mais em pouco tempo.${p?.estilo === 'serie' ? '' : ' É o formato de hoje.'}`, p?.estilo !== 'serie') + linhaQ('estilo', 'serie', 'Séries tradicionais', 'Um exercício por vez, com descanso entre as séries. Bom para cargas altas, mas pede mais tempo.', p?.estilo === 'serie')],
+    ['Há quanto tempo você faz musculação?', 'Para quem está começando, escolho mais máquinas e menos exercícios.', Object.entries(NIVEIS).map(([k, t]) => linhaQ('nivel', k, t, '', p?.nivel === k)).join('')],
+    ['Últimos detalhes', '', `<fieldset><legend>Equipamento</legend>${opcoes('equip', Object.entries(EQUIP), [C.equip], 'radio')}</fieldset><fieldset><legend>Alguma parte do corpo dói?</legend>${opcoes('poupar', Object.entries(PARTE_CORPO), C.poupar)}</fieldset><fieldset><legend>Músculo em foco</legend>${opcoes('foco', [['nenhum','Equilibrado'], ...Object.entries(FOCOS).map(([k, x]) => [k, x[0]])], [C.foco || 'nenhum'], 'radio')}</fieldset>`],
+  ];
+};
+export const telaMontar = () => { const q = perguntas(); return `<div class="entrada"><div class="m"><button class="lk" data-a="sairmontar">${VOLTA}Voltar</button></div><h1 class="m">Montar meu treino</h1><p class="m sub">${q.length} perguntas. No fim você vê o treino novo e decide se troca. Seus registros de carga continuam.</p>
+  <div class="peito" style="margin-top:22px"><form data-f="op" data-op="montar_treino" class="fo">${q.map(([t, x, corpo], i) => `<fieldset class="qp" ${i ? 'hidden' : ''}><legend><span class="peq">Pergunta ${i+1} de ${q.length}</span><h2>${t}</h2></legend>${x ? `<p class="peq">${x}</p>` : ''}${corpo}</fieldset>`).join('')}
+  <button type="button" class="bt esc" data-a="qpasso" data-v="1">Próxima</button><button class="bt esc" hidden>Ver como fica</button><button type="button" class="lk" data-a="qpasso" data-v="-1" hidden>Voltar à pergunta anterior</button></form></div></div>`; };
+const FALTA = [f => !f.get('obj') && 'Escolha um objetivo.', f => (f.getAll('forca').length < 2 || f.getAll('forca').length > 6) && 'Marque de 2 a 6 dias de musculação.', f => (f.getAll('corrida').length < 1 || f.getAll('corrida').length > 3) && 'Marque de 1 a 3 dias de corrida.', () => false, () => false, f => !f.get('nivel') && 'Diga há quanto tempo você treina.'];
+function passoQ(v) {
+  const f = $('#tela form'), ps = [...f.querySelectorAll('.qp')], i = ps.findIndex(x => !x.hidden), j = Math.max(0, Math.min(ps.length-1, i + v));
+  if (v > 0) { const e = FALTA[i]?.(new FormData(f)); if (e) return A.erroFolha(e); }
+  f.querySelector('.erro')?.remove(); ps[i].hidden = true; ps[j].hidden = false;
+  f.querySelector('[data-v="1"]').hidden = j === ps.length-1; f.querySelector('button:not([type])').hidden = j < ps.length-1; f.querySelector('[data-v="-1"]').hidden = j === 0;
+  scrollTo(0, 0); const h = ps[j].querySelector('h2'); h.tabIndex = -1; h.focus({ preventScroll:true });
+}
 const ABRE = {
+  montar:() => { if (ui.aba !== 'montar') ui.antes = ui.aba; fechar(); A.ir('montar'); },
   perfil:() => { if (ui.aba !== 'perfil') ui.antes = ui.aba; fechar(); A.ir('perfil'); },
-  exercicios:() => folha(`<h2>Exercícios</h2><p>Toque no que quer trocar. Ele muda no plano, em toda semana.</p>${LETRAS.filter(t => C.dias[t] !== null).map(t => `<div><h3>Treino ${t}</h3>${TREINOS[t].tri.map(x => x.ex.map(e => `<button class="op" data-a="trocarplano" data-v="${t}:${e}"><b>${EX[e].n}</b><small>${MUSCULOS[EX[e].m]}, ${EX[e].r.join(' a ')}${EX[e].u === 's' ? ' s' : ' repetições'}</small></button>`).join('')).join('')}</div>`).join('')}<button class="bt vaz" data-a="aj" data-v="exercicio_novo">Cadastrar um exercício</button>`),
+  exercicios:() => folha(`<h2>Exercícios</h2><p>Toque no que quer trocar. Ele muda no plano, em toda semana.</p>${Object.keys(TREINOS).filter(t => C.dias[t] !== null).map(t => `<div><h3>Treino ${t}</h3>${TREINOS[t].tri.map(x => x.ex.map(e => `<button class="op" data-a="trocarplano" data-v="${t}:${e}"><b>${EX[e].n}</b><small>${MUSCULOS[EX[e].m]}, ${EX[e].r.join(' a ')}${EX[e].u === 's' ? ' s' : ' repetições'}</small></button>`).join('')).join('')}</div>`).join('')}<button class="bt vaz" data-a="aj" data-v="exercicio_novo">Cadastrar um exercício</button>`),
   exercicio_novo:(v = '') => form('novo_exercicio', 'Novo exercício', v ? `Entra no lugar de ${EX[v.split(':')[1]].n.toLowerCase()}.` : 'Depois ele aparece nas trocas do mesmo músculo.', `${v ? `<input type="hidden" name="treino" value="${v.split(':')[0]}"><input type="hidden" name="sai" value="${v.split(':')[1]}">` : ''}${campo('Nome', 'nome', '', 'maxlength="44" required')}${sel('Músculo principal', 'musculo', Object.entries(MUSCULOS), v ? EX[v.split(':')[1]].m : 'peito')}${sel('Equipamento', 'equipamento', [['maq','Máquina'],['polia','Polia'],['hal','Halteres'],['barra','Barra'],['corpo','Peso do corpo']], 'maq')}<div class="dupla">${campo('De (repetições)', 'de', 8, NUM)}${campo('Até', 'ate', 12, NUM)}</div><fieldset><legend>Costuma incomodar alguma articulação?</legend>${opcoes('forca', Object.entries(PARTE_CORPO), [])}</fieldset>`),
-  tempo:() => form('tempo', 'Tempo por treino', 'Com menos tempo, corto descanso e depois voltas do fim. Com mais, somo voltas na trinca pesada.', opcoes('minutos', [['0','Padrão, 43'],['25','25'],['30','30'],['35','35'],['40','40'],['50','50'],['60','60']], [String(C.tempo || 0)], 'radio')),
+  tempo:() => form('tempo', 'Tempo por treino', 'Com menos tempo, corto descanso e depois voltas do fim. Com mais, somo voltas nos primeiros blocos.', opcoes('minutos', [['0',`Padrão, ${C.prog?.min || 43}`],['25','25'],['30','30'],['35','35'],['40','40'],['50','50'],['60','60']], [String(C.tempo || 0)], 'radio')),
   poupar:() => form('poupar', 'Dor ou lesão', 'Marque o que incomoda. Troco todo exercício que força essa parte. Dor forte, inchaço ou que piora a cada treino: pare e procure um médico ou fisioterapeuta.', opcoes('partes', Object.entries(PARTE_CORPO), C.poupar)),
   foco:() => form('foco', 'Músculo em foco', 'Troco até três exercícios pequenos por séries do músculo escolhido, sem alongar o treino.', opcoes('grupo', [['nenhum','Equilibrado'], ...Object.entries(FOCOS).map(([k, x]) => [k, x[0]])], [C.foco || 'nenhum'], 'radio')),
   equipamento:() => form('equipamento', 'Equipamento', 'Bom para viagem ou academia fechada. Para voltar, é só escolher de novo.', opcoes('modo', Object.entries(EQUIP), [C.equip], 'radio')),
-  descanso:() => form('descanso', 'Descanso', 'Vale para o fim de cada volta. Mais descanso na trinca pesada ajuda a manter a carga.', `${sel('Trinca', 'alvo', LETRAS.flatMap(t => TREINOS[t].tri.map((x, i) => [`${t}-${i+1}`, `Treino ${t}, trinca ${i+1}: ${x.desc} s`])), 'A-1')}${campo('Segundos', 'segundos', TREINOS.A.tri[0].desc, NUM)}`),
+  descanso:() => form('descanso', 'Descanso', 'Vale para o fim de cada volta. Mais descanso no bloco mais pesado ajuda a manter a carga.', `${sel('Bloco', 'alvo', Object.keys(TREINOS).flatMap(t => TREINOS[t].tri.map((x, i) => [`${t}-${i+1}`, `Treino ${t}, ${bloco(x).toLowerCase()} ${i+1}${x.ex.length === 1 ? ` (${EX[x.ex[0]].n.toLowerCase()})` : ''}: ${x.desc} s`])), 'A-1')}${campo('Segundos', 'segundos', TREINOS.A.tri[0].desc, NUM)}`),
   prova:() => form('prova', 'Prova', 'O plano de corrida se refaz para as semanas que faltam.', `${campo('Data', 'data', C.prova, 'type="date" required')}<fieldset><legend>Distância</legend>${opcoes('km', [['5','5 km'],['10','10 km'],['15','15 km'],['21.1','21 km']], [String(C.km)], 'radio')}</fieldset>`),
   marca:() => { const a = mmss(C.marca[5]), b = mmss(C.marca[10]); form('marca', 'Seus tempos', 'Recalculo todos os ritmos. Pode deixar um dos dois em branco.', `<fieldset><legend>5 km</legend><div class="dupla">${campo('Minutos', 'm5', a[0], NUM)}${campo('Segundos', 's5', a[1], NUM)}</div></fieldset><fieldset><legend>10 km</legend><div class="dupla">${campo('Minutos', 'm10', b[0], NUM)}${campo('Segundos', 's10', b[1], NUM)}</div></fieldset>`); },
   volume:() => form('volume_corrida', 'Volume de corrida', 'Muda a corrida leve e o longão. Os tiros ficam iguais.', opcoes('porcento', [['70','70%'],['80','80%'],['90','90%'],['100','Plano'],['110','110%'],['120','120%']], [String(C.volume)], 'radio')),
-  semana:() => form('semana', 'Dias da semana', 'Marque quando você pode. Eu distribuo os treinos para a perna pesada não cair antes dos tiros nem do longão.', `<fieldset><legend>Força, de 2 a 4 dias</legend>${opcoes('forca', DOW.map(d => [String(d), CURTO[d]]), LETRAS.filter(t => C.dias[t] !== null && (t !== 'D' || C.dfixo)).map(t => String(C.dias[t])))}</fieldset><fieldset><legend>Corrida, de 1 a 3 dias</legend>${opcoes('corrida', DOW.map(d => [String(d), CURTO[d]]), ['q','l','g'].filter(k => C.dias[k] !== null).map(k => String(C.dias[k])))}</fieldset><button type="button" class="lk" data-a="aj" data-v="mover">Prefiro mover um só</button>`),
+  semana:() => form('semana', 'Dias da semana', 'Marque quando você pode. Eu distribuo os treinos para a perna pesada não cair antes dos tiros nem do longão.', `<fieldset><legend>${C.prog ? `Força, ${Object.keys(C.prog.T).length} dias` : 'Força, de 2 a 4 dias'}</legend>${opcoes('forca', DOW.map(d => [String(d), CURTO[d]]), Object.keys(TREINOS).filter(t => C.dias[t] !== null && !TREINOS[t].extra).map(t => String(C.dias[t])))}</fieldset><fieldset><legend>Corrida, de 1 a 3 dias</legend>${opcoes('corrida', DOW.map(d => [String(d), CURTO[d]]), ['q','l','g'].filter(k => C.dias[k] !== null).map(k => String(C.dias[k])))}</fieldset><button type="button" class="lk" data-a="aj" data-v="mover">Prefiro mover um só</button>`),
   mover:() => form('mover', 'Mover um dia', 'Se já houver outro do mesmo tipo no dia, eles trocam de lugar.', `${sel('O quê', 'item', [...LETRAS.filter(t => C.dias[t] !== null).map(t => [t, `Treino ${t}, ${DIAS[C.dias[t]].toLowerCase()}`]), ...[['q','Tiros'],['l','Corrida leve'],['g','Longão']].filter(([k]) => C.dias[k] !== null).map(([k, n]) => [k, `${n}, ${DIAS[C.dias[k]].toLowerCase()}`])], 'A')}${sel('Para', 'dia', DOW.map(d => [String(d), DIAS[d]]), '1')}`),
   fora:() => form('nao_como', 'O que você não come', 'Troco por um equivalente e refaço as gramas. Se o prato não fechar a proteína sem ele, o prato sai.', alimentos('alimentos', C.fora)),
   prato:() => form('novo_prato', 'Criar um prato', 'Marque uma proteína, um carboidrato e o que mais quiser.' + (SEMCONTA ? '' : ' As gramas saem certas para cada tipo de dia.'), `${campo('Nome do prato', 'nome', '', 'maxlength="44" required')}${sel('Refeição', 'refeicao', REFS_DIA.map(r => [r, REF[r]]), 'almoco')}${alimentos('alimentos', [])}`),
@@ -100,6 +129,7 @@ const ABRE = {
 };
 // Lê o formulário e devolve os parâmetros da operação.
 const LER = {
+  montar_treino:f => ({ objetivo:f.get('obj'), forca:f.getAll('forca').map(Number), corrida:f.getAll('corrida').map(Number), minutos:+f.get('min'), estilo:f.get('estilo'), nivel:f.get('nivel'), equipamento:f.get('equip'), poupar:f.getAll('poupar'), foco:f.get('foco') }),
   perfil:f => ({ ...Object.fromEntries(['kg','cm','idade'].map(k => [k, R.lerNum(f.get(k)) ?? NaN])), sexo:f.get('sexo'), gestante:f.get('sexo') === 'f' && !!f.get('gestante') }),
   tempo:f => ({ minutos:+f.get('minutos') }), poupar:f => ({ partes:f.getAll('partes') }), foco:f => ({ grupo:f.get('grupo') }), equipamento:f => ({ modo:f.get('modo') }),
   novo_exercicio:f => { const q = f.get('equipamento'); return { nome:f.get('nome'), musculo:f.get('musculo'), equipamento:q, unidade:q === 'hal' ? 'hal' : q === 'corpo' ? 'corpo' : 'kg', de:R.lerNum(f.get('de')), ate:R.lerNum(f.get('ate')), forca:f.getAll('forca'), composto:false, treino:f.get('treino') || undefined, sai:f.get('sai') || undefined }; },
@@ -115,7 +145,7 @@ const LER = {
 };
 
 // ---------- prévia ----------
-const TITULO = { trocar_exercicio:'Troca de exercício', poupar:'Dor ou lesão', equipamento:'Equipamento', tempo:'Tempo por treino', foco:'Músculo em foco', repeticoes:'Repetições', descanso:'Descanso', novo_exercicio:'Novo exercício', semana:'Dias da semana', mover:'Dia movido', prova:'Prova', marca:'Seus tempos', volume_corrida:'Volume de corrida', perfil:'Seus dados', dieta:'Dieta', calorias:'Calorias', proteina:'Proteína', refeicoes:'Refeições', horarios:'Horários', nao_como:'O que você não come', trocar_alimento:'Troca de alimento', novo_alimento:'Novo alimento', novo_prato:'Prato novo', suplemento:'Suplementos', original:'Volta ao original' };
+const TITULO = { montar_treino:'Treino novo', trocar_exercicio:'Troca de exercício', poupar:'Dor ou lesão', equipamento:'Equipamento', tempo:'Tempo por treino', foco:'Músculo em foco', repeticoes:'Repetições', descanso:'Descanso', novo_exercicio:'Novo exercício', semana:'Dias da semana', mover:'Dia movido', prova:'Prova', marca:'Seus tempos', volume_corrida:'Volume de corrida', perfil:'Seus dados', dieta:'Dieta', calorias:'Calorias', proteina:'Proteína', refeicoes:'Refeições', horarios:'Horários', nao_como:'O que você não come', trocar_alimento:'Troca de alimento', novo_alimento:'Novo alimento', novo_prato:'Prato novo', suplemento:'Suplementos', original:'Volta ao original' };
 const resumo = (ops, m) => { const u = ops.some(o => o.op === 'perfil') ? null : m.length === 1 || ops[0]?.op === 'trocar_exercicio' ? m[0] : null, t = [...new Set(ops.map(o => TITULO[o.op]))].join(', '); return u && u.de !== 'não existia' ? `${t}: ${u.de} por ${u.para}` : t; };
 const linhas = m => m.map(x => `<li><small>${esc(x.onde)}</small><span><s>${esc(x.de)}</s><b>${esc(x.para)}</b></span></li>`).join('');
 function mostrar(ops, r, fala = '') {
@@ -123,7 +153,7 @@ function mostrar(ops, r, fala = '') {
   const apagar = ops.some(o => o.op === 'perfil' && o.p.apagar); previa = { c:r.c, txt:resumo(ops, r.mudou), apagar }; const m = r.mudou, n = 10;
   folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? '<div class="cuidado"><h3>Não dá para desfazer</h3><p>Seus dados saem deste aparelho e do histórico de mudanças. Cópias de segurança já salvas não mudam.</p></div>' : ''}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt esc" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>`);
 }
-const formAberto = () => $('#folha').open ? $('#folha form') : ui.aba === 'perfil' && $('#tela form');
+const formAberto = () => $('#folha').open ? $('#folha form') : ['perfil','montar'].includes(ui.aba) && $('#tela form');
 // Roda as operações e mostra a prévia; recusa vira mensagem dentro da folha ou aviso.
 function tentar(ops, fala) {
   $('#tela .erro')?.remove();
@@ -132,6 +162,8 @@ function tentar(ops, fala) {
 }
 async function pedir(txt) {
   if (esperando || !txt.trim()) return; const t = tendencia();
+  // Treino novo precisa das respostas do questionário; nem a IA nem as frases curtas montam um sem elas.
+  if (/montar (um |outro |meu |o )?treino|(treino|ficha) nov|outr[oa] (treino|ficha)|nov[oa] (treino|ficha)|mudar o formato|questionario/.test(txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return ABRE.montar();
   if (!temChave()) {
     const ops = entender(txt, C); if (ops.length) return tentar(ops);
     return folha(`<h2>Não entendi esse pedido</h2><p>Sem a IA, entendo frases curtas como estas:</p><ul class="simples"><li>troca o supino reto por supino na máquina</li><li>estou com dor no joelho</li><li>só tenho 30 minutos</li><li>passar o longão para domingo</li><li>corri 5 km em 26:30</li><li>não gosto de atum</li></ul><button class="bt esc" data-a="fechar">Tentar de novo</button><button class="bt vaz" data-a="aj" data-v="assistente">Ligar a IA</button>`);
@@ -202,10 +234,13 @@ export const acoesAjuste = {
   sairajuste:() => A.ir(ui.volta || 'hoje'),
   aj:k => { const [n, ...r] = k.split('|'); ABRE[n]?.(r.join('|') || undefined); },
   aplicarajuste:() => {
-    if (!previa) return; const S = M.S, { c, txt, apagar } = previa, entrada = ui.aba === 'perfil'; previa = null; conversa = []; if (c.perfil) S.visto = hoje();
+    if (!previa) return; const S = M.S, { c, txt, apagar } = previa, entrada = ui.aba === 'perfil', novo = ui.aba === 'montar'; previa = null; conversa = []; if (c.perfil) S.visto = hoje();
     if (apagar) { S.hist = S.hist.filter(h => h.txt !== TITULO.perfil).map(h => h.antes.perfil ? { ...h, antes:{ ...h.antes, perfil:null, kcal:0, prot:null } } : h); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
-    ajustar(c, txt); fechar(); entrada ? A.ir(ui.antes || 'comida') : A.desenhar(); avisar(M.S.sessao ? 'Plano atualizado. O treino aberto continua como começou.' : 'Plano atualizado. Dá para desfazer em Ajustar.'); },
+    ajustar(c, txt); fechar(); if (novo) { ui.treino = null; A.ir('treino'); } else entrada ? A.ir(ui.antes || 'comida') : A.desenhar(); avisar(M.S.sessao ? 'Plano atualizado. O treino aberto continua como começou.' : 'Plano atualizado. Dá para desfazer em Ajustar.'); },
   sairperfil:() => A.ir(ui.antes || 'hoje'),
+  sairmontar:() => A.ir(ui.antes || 'treino'),
+  qpasso:v => passoQ(+v),
+  adiar:() => { M.S.adiado = hoje(); salvar(); A.desenhar(); avisar('Volto a avisar daqui a 2 semanas, se ainda fizer sentido.'); },
   pularperfil:() => { M.S.visto = hoje(); salvar(); A.ir('hoje'); avisar('Para preencher depois: Evolução, Ajustar plano, Seus dados.'); },
   apagarperfil:() => tentar([{ op:'perfil', p:{ apagar:true } }]),
   repesar:kg => tentar([{ op:'perfil', p:{ kg:+kg } }], 'Calculado com a média das suas pesagens desta semana.'),

@@ -7,19 +7,23 @@ import { lerPerfil, semConta, semCorte, metas, planos, piso, faixaProt, limites 
 
 export const PADRAO = {
   prova:'2027-01-30', inicio:null, km:10, marca:{ 5:1680, 10:4080 }, volume:100,
-  dias:{ A:1, B:3, C:5, D:4, q:2, l:4, g:6 }, dfixo:false,
-  tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
+  dias:{ A:1, B:3, C:5, D:4, E:null, F:null, q:2, l:4, g:6 }, dfixo:false,
+  prog:null, tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
   perfil:null, plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
   horas:{ cafe:420, almoco:780, lanche:990, jantar:1200, treino:720, corrida:1140, longao:420 },
 };
 export const MUSCULOS = { quad:'Quadríceps', post:'Posterior', glut:'Glúteo', pant:'Panturrilha', peito:'Peito', costas:'Costas', ombro:'Ombro', ombrot:'Ombro de trás', bic:'Bíceps', tri:'Tríceps', abd:'Abdômen' };
 export const EQUIP = { completa:'Academia completa', halteres:'Só halteres e banco', corpo:'Em casa, sem equipamento' };
-const CABE = { completa:['barra','maq','polia','hal','corpo'], halteres:['hal','corpo'], corpo:['corpo'] };
+export const CABE = { completa:['barra','maq','polia','hal','corpo'], halteres:['hal','corpo'], corpo:['corpo'] };
 export const PARTE_CORPO = { joelho:'Joelho', ombro:'Ombro', lombar:'Lombar', punho:'Punho' };
 export const FOCOS = { peito:['Peito',['peito']], costas:['Costas',['costas']], ombro:['Ombro',['ombro','ombrot']], braco:['Braço',['bic','tri']], perna:['Coxa',['quad','post']], gluteo:['Glúteo',['glut']], abdomen:['Abdômen',['abd']] };
-const PARENTE = { quad:['glut','post'], post:['glut','quad'], glut:['post','quad'], pant:['post'], peito:['tri','ombro'], costas:['ombrot','bic'], ombro:['ombrot','peito'], ombrot:['costas','ombro'], bic:['costas'], tri:['peito'], abd:['glut'] };
-const APARELHO = { barra:'barra', maq:'máquina', polia:'polia', hal:'halteres', corpo:'peso do corpo' };
-const LETRA = ['A','B','C','D'];
+export const PARENTE = { quad:['glut','post'], post:['glut','quad'], glut:['post','quad'], pant:['post'], peito:['tri','ombro'], costas:['ombrot','bic'], ombro:['ombrot','peito'], ombrot:['costas','ombro'], bic:['costas'], tri:['peito'], abd:['glut'] };
+export const APARELHO = { barra:'barra', maq:'máquina', polia:'polia', hal:'halteres', corpo:'peso do corpo' };
+// Letras possíveis. O plano original usa A a D (D opcional); um treino montado no questionário usa de A até a sexta.
+export const LETRAS = ['A','B','C','D','E','F'];
+export const letrasDe = c => c.prog ? Object.keys(c.prog.T) : LETRAS.slice(0, 4);
+// Um bloco tem de 1 a 3 exercícios feitos em sequência, volta após volta.
+export const bloco = x => ({ 1:'Exercício', 2:'Dupla', 3:'Trinca' })[x.ex.length] || 'Bloco';
 export const DIAS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 
 // Nomes digitados pelo usuário (ou pelo assistente) entram direto nas telas, então perdem qualquer marcação aqui.
@@ -27,7 +31,7 @@ export const limpo = (s, n = 44) => String(s ?? '').replace(/[<>&"'`\\]/g, '').r
 const num = (x, a, b, p) => { const n = Number(x); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : p; };
 
 // ---------- treino ----------
-export const duracao = (tri, v = 3) => 5 + tri.reduce((a, x) => a + voltas(x, v)*(160 + x.desc), 0)/60;
+export const duracao = (tri, v = 3) => 5 + tri.reduce((a, x) => a + voltas(x, v)*(x.ex.length*160/3 + x.desc), 0)/60;
 export const voltas = (x, v) => Math.max(1, v + (x.dv || 0));
 // Encaixa o treino no tempo: primeiro tira descanso das trincas leves, depois voltas do fim para o começo, e só então corta trinca.
 export function encaixar(tri, alvo, v = 3) {
@@ -39,7 +43,7 @@ export function encaixar(tri, alvo, v = 3) {
   if (t.length === tri.length) for (const x of t) { if (x.dv) break; x.dv = 1; if (!cabe()) { x.dv = 0; break; } }
   return t;
 }
-const serve = (E, c) => CABE[c.equip].includes(E.q) && !E.x.some(x => c.poupar.includes(x));
+export const serve = (E, c) => CABE[c.equip].includes(E.q) && !E.x.some(x => c.poupar.includes(x));
 // Trocas para um exercício, da melhor para a pior, com o motivo. tri: os outros dois da trinca · treino: todos do mesmo dia.
 export function candidatos(EX, de, c, { tri = [], treino = [], musculos = [EX[de].m] } = {}) {
   const O = EX[de], perto = new Set(tri.map(e => EX[e].q)), ja = new Set(treino);
@@ -70,11 +74,11 @@ export function melhorTroca(EX, de, c, ctx) {
 }
 const outros = (tri, j) => tri.ex.filter((_, k) => k !== j), doTreino = t => t.tri.flatMap(x => x.ex);
 function montarTreinos(EX, c) {
-  const W = structuredClone(T.TREINOS), chave = (t, i, j) => `${t}-${i}-${j}`;
+  const BASE = c.prog ? c.prog.T : T.TREINOS, L = Object.keys(BASE), fixos = c.prog ? L : L.slice(0,3), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`;
   // 1. foco: troca isolados de músculos pequenos, um por treino
   if (c.foco) {
-    const ms = FOCOS[c.foco][1], quantos = m => LETRA.slice(0,3).reduce((s, t) => s + doTreino(W[t]).filter(e => EX[e].m === m).length, 0);
-    for (const t of LETRA.slice(0,3)) {
+    const ms = FOCOS[c.foco][1], quantos = m => fixos.reduce((s, t) => s + doTreino(W[t]).filter(e => EX[e].m === m).length, 0);
+    for (const t of fixos) {
       const vit = []; W[t].tri.forEach((x, i) => x.ex.forEach((e, j) => { const E = EX[e]; if (!E.c && !ms.includes(E.m) && !['quad','post','glut','pant'].includes(E.m) && !c.slots[chave(t,i,j)] && quantos(E.m) > 1) vit.push([i, j, e, quantos(E.m)]); }));
       vit.sort((a, b) => b[3] - a[3]);
       for (const [i, j, e] of vit) {
@@ -86,20 +90,20 @@ function montarTreinos(EX, c) {
   // 2. trocas feitas à mão
   for (const [k, e] of Object.entries(c.slots)) { const [t, i, j] = k.split('-'); if (W[t]?.tri[i]?.ex[j] && EX[e]) W[t].tri[i].ex[j] = e; }
   // 3. nada que force a parte poupada nem use aparelho que não existe
-  for (const t of LETRA) W[t].tri.forEach(x => x.ex.forEach((e, j) => { if (!serve(EX[e], c)) x.ex[j] = melhorTroca(EX, e, c, { tri:outros(x, j), treino:doTreino(W[t]) }) || e; }));
-  for (const t of LETRA) {
-    const w = W[t], b = T.TREINOS[t]; w.mudou = false;
+  for (const t of L) W[t].tri.forEach(x => x.ex.forEach((e, j) => { if (!serve(EX[e], c)) x.ex[j] = melhorTroca(EX, e, c, { tri:outros(x, j), treino:doTreino(W[t]) }) || e; }));
+  for (const t of L) {
+    const w = W[t], b = BASE[t], extra = !c.prog && t === 'D'; w.mudou = false;
     w.tri.forEach((x, i) => {
-      x.dv = 0; if (c.desc[`${t}-${i}`]) x.desc = num(c.desc[`${t}-${i}`], 20, 240, x.desc);
+      x.dv = c.prog ? x.dv || 0 : 0; if (c.desc[`${t}-${i}`]) x.desc = num(c.desc[`${t}-${i}`], 20, 240, x.desc);
       if (x.ex.join() !== b.tri[i].ex.join()) { w.mudou = true; x.onde = juntar([...new Set(x.ex.map(e => APARELHO[EX[e].q]))]); }
     });
-    if (c.tempo && t !== 'D') w.tri = encaixar(w.tri, c.tempo);
+    if (c.tempo && !extra) w.tri = encaixar(w.tri, c.tempo);
     w.min = w.tri.some((x, i) => x.dv || x.desc !== b.tri[i].desc) || w.tri.length !== b.tri.length ? Math.round(duracao(w.tri)) : b.min;
     const conta = l => l.flatMap(x => x.ex).map(e => EX[e].m).sort().join(), igual = conta(w.tri) === conta(b.tri);
     if (w.mudou && !igual) { const p = {}; w.tri.forEach(x => x.ex.forEach(e => { p[EX[e].m] = (p[EX[e].m] || 0) + (EX[e].c ? 1.5 : 1); })); w.foco = juntar(Object.entries(p).filter(x => x[0] !== 'abd' || x[1] > 2).sort((a, z) => z[1]-a[1]).slice(0,3).map(x => MUSCULOS[x[0]].toLowerCase())); w.foco = w.foco[0].toUpperCase() + w.foco.slice(1); }
-    w.extra = t === 'D' && !c.dfixo; const d = c.dias[t];
-    w.dia = d === null ? 'Sem dia' : t === 'D' && !c.dfixo ? `${DIAS[d]}, se sobrar energia` : DIAS[d];
-    if (t === 'D' && c.dfixo) { w.n = 'Treino D'; w.foco = w.foco.replace(', opcional', ''); }
+    w.extra = extra && !c.dfixo; const d = c.dias[t];
+    w.dia = d === null ? 'Sem dia' : w.extra ? `${DIAS[d]}, se sobrar energia` : DIAS[d];
+    if (extra && c.dfixo) { w.n = 'Treino D'; w.foco = w.foco.replace(', opcional', ''); }
   }
   return W;
 }
@@ -107,7 +111,7 @@ export const juntar = l => l.length < 2 ? l.join('') : l.slice(0,-1).join(', ') 
 // Séries por músculo na semana: principal conta 1, ajudante conta meia.
 export function series(P, c) {
   const s = Object.fromEntries(Object.keys(MUSCULOS).map(k => [k, 0]));
-  for (const t of LETRA) if (c.dias[t] !== null && (t !== 'D' || c.dfixo)) for (const x of P.TREINOS[t].tri) for (const e of x.ex) { const E = P.EX[e], v = voltas(x, 3); s[E.m] += v; E.s.forEach(m => { s[m] += v/2; }); }
+  for (const t in P.TREINOS) if (c.dias[t] !== null && !P.TREINOS[t].extra) for (const x of P.TREINOS[t].tri) for (const e of x.ex) { const E = P.EX[e], v = voltas(x, 3); s[E.m] += v; E.s.forEach(m => { s[m] += v/2; }); }
   return s;
 }
 
@@ -158,7 +162,7 @@ export const kmSemana = w => (w.q?.km || 0) + (w.l?.km || 0) + w.g.km;
 // ---------- comida ----------
 const REFS = { 4:['cafe','almoco','lanche','jantar'], 3:['cafe','almoco','jantar'] };
 // Tipo de cada dia da semana, de domingo a sábado, para a média do gasto.
-const tiposSemana = c => [0,1,2,3,4,5,6].map(d => d === c.dias.g ? 'longo' : ['A','B','C','q','l',...(c.dfixo ? ['D'] : [])].some(k => c.dias[k] === d) ? 'treino' : 'descanso');
+const tiposSemana = c => [0,1,2,3,4,5,6].map(d => d === c.dias.g ? 'longo' : [...LETRAS, 'q','l'].some(k => (k !== 'D' || c.dfixo) && c.dias[k] === d) ? 'treino' : 'descanso');
 // Perfil com a conta liberada; null para quem não preencheu e para quem o app não calcula (menores, gestantes).
 const comConta = c => c.perfil && !semConta(c.perfil) ? c.perfil : null;
 export const minimoKcal = c => comConta(c) ? piso(c.perfil) : 1700;
@@ -206,6 +210,25 @@ function montarSup(c) {
   return [...T.SUPLEMENTOS.filter(x => !c.sup.fora.includes(x.id)), ...Object.entries(c.sup.meus).map(([id, x]) => ({ id, n:x.n, q:x.q || 'Conforme o rótulo', v:'Incluído por você', d:'Confira no rótulo a dose e se há cafeína somada à do shot e do café.' }))];
 }
 
+// ---------- treino montado ----------
+export const OBJETIVOS = { gordura:'Perder gordura sem perder músculo', massa:'Ganhar massa muscular', forca:'Ficar mais forte', condic:'Condicionamento e resistência' };
+export const NIVEIS = { ini:'Menos de 6 meses', int:'De 6 meses a 2 anos', av:'Mais de 2 anos' };
+export const ESTILOS = { trinca:'Trincas', serie:'Séries tradicionais' };
+// O treino gerado fica guardado inteiro, como foi aprovado na prévia. Aqui ele é conferido peça por peça.
+function lerProg(x, EX) {
+  if (!x || typeof x !== 'object' || !OBJETIVOS[x.obj] || !NIVEIS[x.nivel] || !ESTILOS[x.estilo] || !x.T || typeof x.T !== 'object') return null;
+  const L = Object.keys(x.T); if (L.length < 2 || L.length > 6 || L.some((t, i) => t !== LETRAS[i])) return null;
+  const T = {};
+  for (const t of L) {
+    const w = x.T[t], tri = (Array.isArray(w?.tri) ? w.tri : []).slice(0, 10).map(g => ({ n:limpo(g?.n, 60), desc:num(g?.desc, 20, 240, 90), onde:limpo(g?.onde, 80), ex:(Array.isArray(g?.ex) ? [...new Set(g.ex)] : []).filter(e => typeof e === 'string' && Object.hasOwn(EX, e)).slice(0, 3), dv:Math.round(num(g?.dv, -1, 2, 0)) })).filter(g => g.ex.length);
+    if (!tri.length) return null;
+    T[t] = { n:`Treino ${t}`, foco:limpo(w.foco, 60) || 'Treino', min:Math.round(num(w.min, 10, 120, 45)), tri };
+  }
+  return { obj:x.obj, nivel:x.nivel, estilo:x.estilo, min:Math.round(num(x.min, 20, 90, 45)), d:/^\d{4}-\d\d-\d\d$/.test(x.d) ? x.d : null, T };
+}
+// Quanto cada treino cansa a perna, de 0 a 4. Serve para não pôr perna pesada na véspera dos tiros e do longão.
+export const pernaDe = (T, EX) => Object.fromEntries(Object.entries(T).map(([t, w]) => [t, Math.min(4, Math.round(w.tri.flatMap(x => x.ex).reduce((s, e) => s + (['quad','post','glut'].includes(EX[e]?.m) ? (EX[e].c ? 1.5 : .5) : 0), 0)))]));
+
 // ---------- tudo junto ----------
 // Deixa os ajustes sempre em um formato válido, venham do app, de uma cópia antiga ou do assistente.
 export function arrumar(x = {}) {
@@ -218,16 +241,19 @@ export function arrumar(x = {}) {
   c.volume = num(x.volume, 60, 120, 100);
   for (const k in c.dias) if (x.dias && k in x.dias) c.dias[k] = dow(x.dias[k], c.dias[k]);
   for (const k of ['A','g']) if (c.dias[k] === null) c.dias[k] = PADRAO.dias[k];
-  c.dfixo = !!x.dfixo && c.dias.D !== null; c.tempo = x.tempo ? num(x.tempo, 15, 75, null) : null;
+  c.tempo = x.tempo ? num(x.tempo, 15, 75, null) : null;
   c.foco = FOCOS[x.foco] ? x.foco : null; c.poupar = Object.keys(PARTE_CORPO).filter(k => x.poupar?.includes?.(k)); if (EQUIP[x.equip]) c.equip = x.equip;
   for (const [k, e] of Object.entries(o(x.ex, {}))) if (/^m\d+$/.test(k) && MUSCULOS[e.m] && limpo(e.n)) {
     const a = num(e.r?.[0], 1, 120, 8);
     c.ex[k] = { n:limpo(e.n), r:[a, num(e.r?.[1], a, 180, a+4)], p:num(e.p, 0, 20, 2), u:['kg','hal','corpo','s'].includes(e.u) ? e.u : 'kg', d:limpo(e.d, 240) || 'Exercício que você cadastrou.', m:e.m, s:(e.s || []).filter?.(s => MUSCULOS[s] && s !== e.m) || [], q:APARELHO[e.q] ? e.q : 'maq', c:e.c ? 1 : 0, x:(e.x || []).filter?.(s => PARTE_CORPO[s]) || [], meu:1 };
   }
   const EX = { ...T.EX, ...c.ex };
-  for (const [k, e] of Object.entries(o(x.slots, {}))) if (/^[A-D]-\d-\d$/.test(k) && EX[e]) c.slots[k] = e;
+  // Treino montado no questionário. Letras fora dele ficam sem dia; dentro dele nenhum treino é opcional.
+  c.prog = lerProg(x.prog, EX); const L = letrasDe(c); for (const t of LETRAS) if (!L.includes(t)) c.dias[t] = null;
+  c.dfixo = c.dias.D !== null && (!!c.prog || !!x.dfixo);
+  for (const [k, e] of Object.entries(o(x.slots, {}))) if (/^[A-F]-\d-\d$/.test(k) && EX[e]) c.slots[k] = e;
   for (const [k, f] of Object.entries(o(x.faixa, {}))) if (EX[k]) { const a = num(f.r?.[0], 1, 120, EX[k].r[0]); c.faixa[k] = { r:[a, num(f.r?.[1], a, 180, EX[k].r[1])], p:num(f.p, 0, 20, EX[k].p) }; }
-  for (const [k, s] of Object.entries(o(x.desc, {}))) if (/^[A-D]-\d$/.test(k)) c.desc[k] = num(s, 20, 240, 90);
+  for (const [k, s] of Object.entries(o(x.desc, {}))) if (/^[A-F]-\d$/.test(k)) c.desc[k] = num(s, 20, 240, 90);
   c.perfil = lerPerfil(x.perfil);
   if (T.PLANOS[x.plano]) c.plano = x.plano; if (comConta(c) && semCorte(c.perfil) && c.plano === 'apertada') c.plano = 'ideal';
   c.kcal = Math.round(num(x.kcal, comConta(c) && semCorte(c.perfil) ? 0 : -400, 600, 0)); c.prot = x.prot ? Math.round(num(x.prot, ...(comConta(c) ? faixaProt(c.perfil) : [90, 240]), 170)) : null; c.refs = x.refs === 3 ? 3 : 4;

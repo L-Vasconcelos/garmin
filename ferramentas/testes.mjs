@@ -95,7 +95,7 @@ test('poupar, equipamento e foco valem em todos os treinos', () => {
 });
 test('tempo por treino é respeitado', () => { for (const m of [15,20,25,30,35,40,50,60,75]) { const X = N.montar(faz(op('tempo', { minutos:m })).c); for (const t of 'ABC') { assert.ok(X.TREINOS[t].min <= m+1, `${m} ${t} ${X.TREINOS[t].min}`); assert.ok(X.TREINOS[t].tri.length >= 1); } } });
 test('semana: melhor ordem para os dias escolhidos', () => {
-  assert.deepEqual(A.organizar([1,3,5], [2,4,6]), { A:1, B:3, C:5, D:null, q:2, l:4, g:6 });
+  assert.deepEqual(A.organizar([1,3,5], [2,4,6]), { A:1, B:3, C:5, D:null, E:null, F:null, q:2, l:4, g:6 });
   for (const f of [[1,3],[2,4],[1,2,3],[1,3,5],[2,4,6],[1,2,4,5]]) for (const k of [[6],[0],[2,6],[3,0],[2,4,6],[1,3,0]]) { const c = faz(op('semana', { forca:f, corrida:k })).c, d = c.dias; assert.deepEqual('ABCD'.split('').filter(t => d[t] !== null && (t !== 'D' || c.dfixo)).map(t => d[t]).sort(), f); assert.deepEqual(['q','l','g'].map(x => d[x]).filter(x => x !== null).sort(), [...k].sort()); if (k.length > 1) assert.ok(d.g === 6 || d.g === 0); for (let i = 0; i < 80; i++) R.agenda(R.somaDias(HOJE, i), c.prova, d, c.dfixo); }
   recusa('semana', { forca:[1], corrida:[6] }, /2 a 4/); recusa('semana', { forca:[1,3], corrida:[] }, /1 a 3/);
   const m = faz(op('mover', { item:'g', dia:2 })).c.dias; assert.deepEqual([m.g, m.q], [2, 6]);
@@ -274,4 +274,65 @@ test('assistente só propõe, valida o que o modelo manda e devolve erro para el
 });
 test('todos os arquivos do app estão na lista do modo sem internet', async () => {
   const { readdirSync, readFileSync } = await import('node:fs'), sw = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'); for (const f of readdirSync(new URL('../app/', import.meta.url))) if (/\.(js|css)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f); assert.ok(sw.includes("'vendor/anthropic.js'"));
+});
+
+// ---------- treino montado no questionário ----------
+const Q = { objetivo:'massa', forca:[1,3,5], corrida:[2,4,6], minutos:45, estilo:'trinca', nivel:'int' }, monta = (x = {}, c = base()) => faz(op('montar_treino', { ...Q, ...x }), c);
+const DIASF = { 2:[1,4], 3:[1,3,5], 4:[1,2,4,5], 5:[1,2,3,4,5], 6:[0,1,2,3,4,5] };
+test('treino montado: toda combinação cabe no tempo, respeita o formato e volta igual da cópia', () => {
+  for (const objetivo of Object.keys(N.OBJETIVOS)) for (const n of [2,3,4,5,6]) for (const minutos of [30,45,60,75]) for (const estilo of ['trinca','serie']) for (const nivel of ['ini','int','av']) {
+    const nome = `${objetivo} ${n}d ${minutos}min ${estilo} ${nivel}`, r = monta({ objetivo, forca:DIASF[n], corrida:[6], minutos, estilo, nivel }), X = N.montar(r.c), L = Object.keys(X.TREINOS), s = N.series(X, r.c);
+    assert.deepEqual(L, N.LETRAS.slice(0, n), nome); assert.deepEqual(L.map(t => r.c.dias[t]).sort(), [...DIASF[n]].sort(), nome);
+    for (const t of L) { const w = X.TREINOS[t], ex = w.tri.flatMap(x => x.ex);
+      assert.ok(w.tri.length >= 2 && w.min <= minutos + 1, `${nome} ${t}: ${w.min} min`); assert.equal(new Set(ex).size, ex.length, `${nome} ${t} repetido`); assert.ok(!w.extra, nome);
+      assert.ok(w.tri.every(x => x.ex.length === (estilo === 'serie' ? 1 : 3)), `${nome} ${t} formato`); }
+    for (const m of ['peito','costas','quad']) assert.ok(s[m] >= 3, `${nome}: ${m} ${s[m]}`); for (const m in s) assert.ok(s[m] <= 22, `${nome}: ${m} ${s[m]}`);
+    conferirVolta(r.c); assert.ok(r.mudou.some(x => x.onde === 'Formato'), nome);
+  }
+});
+test('treino montado: equipamento e dores valem, ou o app explica por que não dá', () => {
+  const partes = ['joelho','ombro','lombar','punho'], sub = [...Array(16).keys()].map(i => partes.filter((_, j) => i >> j & 1));
+  for (const equipamento of ['completa','halteres','corpo']) for (const poupar of sub) for (const estilo of ['trinca','serie']) {
+    let r; try { r = monta({ equipamento, poupar, estilo }); } catch (e) { assert.ok(e instanceof A.Recusa && /Libere/.test(e.message), e.message); continue; }
+    const X = N.montar(r.c); assert.ok(r.c.prog, `${equipamento} ${poupar}`);
+    for (const w of Object.values(X.TREINOS)) for (const e of w.tri.flatMap(x => x.ex)) { assert.ok(N.CABE[equipamento].includes(X.EX[e].q), `${e} em ${equipamento}`); assert.ok(!X.EX[e].x.some(p => poupar.includes(p)), `${e} força ${poupar}`); }
+  }
+  assert.ok(monta({ equipamento:'corpo', poupar:['joelho','ombro'] }).c.prog, 'em casa com dor ainda monta');
+});
+test('treino montado: força só pesa os principais, e o resto do plano continua funcionando', () => {
+  const r = monta({ objetivo:'forca', estilo:'serie', minutos:75, forca:[1,2,4,5] }), X = N.montar(r.c);
+  for (const w of Object.values(X.TREINOS)) { const [a, b, ...resto] = w.tri.flatMap(x => x.ex); assert.ok(X.EX[a].r[1] <= 8, a); assert.ok(resto.every(e => !r.c.faixa[e] || [a, b].some(z => Object.values(X.TREINOS).some(v => v.tri.flatMap(x => x.ex).slice(0, 2).includes(e)))), 'só principais'); }
+  // trocas, descanso e dias continuam valendo em cima do treino novo
+  const t = faz(op('trocar_exercicio', { treino:'B', sai:X.TREINOS.B.tri[0].ex[0] }), r.c); assert.notEqual(N.montar(t.c).TREINOS.B.tri[0].ex[0], X.TREINOS.B.tri[0].ex[0]);
+  assert.equal(N.montar(faz(op('descanso', { treino:'A', trinca:2, segundos:150 }), r.c).c).TREINOS.A.tri[1].desc, 150);
+  assert.throws(() => faz(op('semana', { forca:[1,3,5] }), r.c), /4 dias de musculação/); assert.deepEqual(Object.keys(N.montar(faz(op('semana', { forca:[0,2,3,6] }), r.c).c).TREINOS), ['A','B','C','D']);
+  // voltar ao original tira o treino montado e as letras que sobraram
+  const o = faz(op('original', { parte:'treino' }), monta({ forca:DIASF[6] }).c).c; assert.equal(o.prog, null); assert.deepEqual([o.dias.E, o.dias.F], [null, null]); assert.equal(N.montar(o).TREINOS.A.tri.length, 3);
+  // texto livre e assistente enxergam as letras novas
+  const seis = monta({ forca:DIASF[6], estilo:'serie', minutos:60 }).c, F = N.montar(seis).TREINOS.F.tri[0].ex[0];
+  assert.deepEqual(A.entender(`troca o ${N.montar(seis).EX[F].n.toLowerCase()} no treino f`, seis), [op('trocar_exercicio', { treino:'F', sai:F })]);
+});
+test('treino montado: dias novos na agenda e só A e B na semana da prova', () => {
+  const c = monta({ forca:DIASF[6], corrida:[6] }).c, sem = d => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(d, k), c.prova, c.dias, c.dfixo).treino);
+  assert.deepEqual(sem('2026-12-28').filter(Boolean).sort(), ['A','B','C','D','E','F']);
+  assert.ok(sem(R.segunda(c.prova)).slice(0, R.diff(R.segunda(c.prova), c.prova) + 1).filter(Boolean).every(t => t <= 'B'));
+});
+test('treino montado: cópia estragada não entra', () => {
+  const bom = monta().c.prog;
+  for (const x of [{ ...bom, obj:'x' }, { ...bom, T:{ B:bom.T.A, C:bom.T.B } }, { ...bom, T:{ A:bom.T.A } }, { ...bom, T:{ A:{ tri:[] }, B:bom.T.B } }, 'x', 1]) assert.equal(N.arrumar({ prog:x }).prog, null);
+  const sujo = N.arrumar({ prog:{ ...bom, T:{ ...bom.T, A:{ ...bom.T.A, foco:'<b>x</b>', tri:[{ ...bom.T.A.tri[0], ex:['nada', ...bom.T.A.tri[0].ex], desc:9999 }] } } } }).prog;
+  assert.equal(sujo.T.A.foco, 'bx/b'); assert.deepEqual(sujo.T.A.tri[0].ex, bom.T.A.tri[0].ex.slice(0, 3)); assert.equal(sujo.T.A.tri[0].desc, 240);
+  assert.deepEqual(N.arrumar({ dias:{ ...N.PADRAO.dias, E:2, F:3 } }).dias.E, null);
+});
+test('sessão com séries tradicionais e duplas segue a ordem certa', () => {
+  const T = [{ ex:['supreto'], desc:120 }, { ex:['puxada','cross'], desc:60 }, { ex:['leg','stiff','lateral'], desc:90, dv:-1 }], l = [];
+  for (let i = 0; ; i++) { const p = R.posicao(i, T, 3); if (p.fim) { assert.equal(p.total, 3 + 6 + 6); break; } l.push(`${p.t}${p.v}${p.l}`); }
+  assert.deepEqual(l, ['000','010','020','100','101','110','111','120','121','200','201','202','210','211','212']);
+});
+test('aviso de troca: carga parada na maioria dos exercícios', () => {
+  const s = (d, ex, kg, reps) => ({ d, log:[{ ex, kg, reps }] }), exs = ['supreto','agacho','puxada','leg','stiff'];
+  const parado = exs.flatMap(e => [s('2026-11-20', e, 50, 8), s('2026-12-15', e, 50, 8)]), subiu = exs.flatMap(e => [s('2026-11-20', e, 50, 8), s('2026-12-15', e, 52.5, 8)]);
+  assert.equal(R.estagnou(parado, exs, '2026-12-21'), true); assert.equal(R.estagnou(subiu, exs, '2026-12-21'), false);
+  assert.equal(R.estagnou(parado.slice(0, 6), exs, '2026-12-21'), false, 'poucos exercícios não decidem');
+  assert.equal(R.estagnou([...subiu.slice(0, 4), ...parado.slice(4)], exs, '2026-12-21'), true, '3 de 5 parados já conta');
 });

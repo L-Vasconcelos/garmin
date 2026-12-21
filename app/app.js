@@ -2,17 +2,17 @@
 import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, SEMCONTA, aplicar, arrumar, montar, opcoesTroca, encaixar } from './plano.js';
 import * as R from './regras.js';
 import { propor, Recusa } from './ajustes.js';
-import { telaAjustar, telaIphone, telaPerfil, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
+import { telaAjustar, telaIphone, telaPerfil, telaMontar, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
 import { M, VAZIO, migrar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, avisar, folha, fechar, porMarca, grafico,
   telaHoje, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao } from './telas.js';
 
-const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil };
+const TELAS = { hoje:telaHoje, treino:telaTreino, corrida:telaCorrida, comida:telaComida, evolucao:telaEvolucao, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil, montar:telaMontar };
 const PARTE = { treino:'treino', corrida:'corrida', comida:'comida', rotina:'hoje' };
 const CORES = { pista:'#B5361C', grama:'#2B663B', agua:'#1D4C97' };
 
 function desenhar(topo) {
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
-  const entrada = ui.aba === 'perfil', foco = ui.aba === 'sessao' || entrada, tela = $('#tela'), aba = entrada ? 'comida' : foco ? 'treino' : ui.aba === 'ajustar' ? PARTE[ui.parte] : ui.aba === 'iphone' ? 'corrida' : ui.aba;
+  const entrada = ui.aba === 'perfil' || ui.aba === 'montar', foco = ui.aba === 'sessao' || entrada, tela = $('#tela'), aba = entrada ? (ui.aba === 'perfil' ? 'comida' : 'treino') : foco ? 'treino' : ui.aba === 'ajustar' ? PARTE[ui.parte] : ui.aba === 'iphone' ? 'corrida' : ui.aba;
   const at = document.activeElement?.closest?.('#tela [data-a], #abas [data-a]'), volta = at && [at.dataset.a, at.dataset.v || ''];
   document.body.classList.toggle('foco', foco);
   const campo = ui.aba === 'sessao' && S.sessao.desc ? 'grama' : ABAS[aba][1];

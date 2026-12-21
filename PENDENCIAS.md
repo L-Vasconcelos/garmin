@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 21/12/2026: versão `raia-5` no ar desde 15/12. A `raia-6`, pronta no computador e ainda não publicada, corrige a tela de perfil no iPhone: ela não ocupava a tela toda e o teclado a empurrava. 44 testes passando, conferida no navegador em tamanho de celular; falta testar no iPhone.
+Estado em 21/12/2026: versão `raia-6` no ar, com a tela de perfil em tela inteira. A `raia-7`, pronta no computador e ainda não publicada, traz Montar meu treino. 51 testes passando e conferida no navegador em tamanho de celular; falta testar no iPhone.
 
 ## Tela de perfil: como ficou
 - [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
@@ -16,7 +16,22 @@ Regras decididas em 15/12/2026:
 - Menores de 18, gestantes e quem amamenta veem os pratos sem calorias, gramas nem suplementos.
 - O primeiro perfil zera os ajustes manuais de calorias e proteína; depois eles são mantidos. O peso registrado não muda a dieta sozinho: com 3 kg de diferença, aparece um botão para refazer a conta.
 
+## Montar meu treino: como ficou (`raia-7`)
+- [x] Questionário em tela inteira, uma pergunta por vez: objetivo, dias de musculação (2 a 6), dias de corrida (1 a 3), tempo (30 a 75 min), formato, experiência, equipamento, dores e foco. Abre em Treino, em Ajustar > Treino e pelo aviso.
+- [x] Divisão pelos dias: 2 ou 3 dias, corpo inteiro; 4, superior e inferior; 5 ou 6 em séries tradicionais, grupos musculares (empurrar, puxar, pernas); 5 ou 6 em trincas, superior, inferior e corpo inteiro.
+- [x] Trincas continuam o padrão. Séries tradicionais só quando a pessoa escolhe.
+- [x] Prévia com o resumo de cada treino, as séries por semana e os dias. Dá para desfazer, e "Voltar ao original" volta às trincas. Os registros de carga continuam.
+- [x] Aviso em Hoje e em Treino quando o mesmo treino passa de 12 semanas ou quando a carga para de subir na maioria dos exercícios por 3 semanas. Perto da prova, sugere esperar. "Agora não" cala o aviso por 2 semanas.
+
+Regras decididas em 21/12/2026:
+- Até 20 séries por músculo na semana, e no máximo 22 contando a meia série de quem ajuda. Com 5 ou 6 dias, cada treino tem no máximo 3 trincas ou 7 exercícios.
+- Descanso. Séries tradicionais: 180 s nos compostos e 90 s nos isolados para força; 120 s e 75 s para massa; 90 s e 60 s para perder gordura; 60 s e 45 s para condicionamento. Trincas: de 150 a 45 s, conforme o objetivo e a ordem da trinca.
+- Força: de 4 a 6 repetições nos dois primeiros exercícios de cada treino (de 6 a 8 com halteres). Condicionamento: de 12 a 15 nos compostos e de 15 a 20 nos isolados. Massa e gordura usam a faixa de cada exercício.
+- Quem está começando: mais máquinas, menos barra e no máximo 3 trincas ou 6 exercícios.
+- Treino que cansa a perna não cai no mesmo dia nem na véspera dos tiros e do longão, quando os dias escolhidos permitem.
+
 ## 1. Testar no aparelho
+- [ ] Montar meu treino no iPhone: responder o questionário, conferir a prévia, fazer um treino em séries tradicionais e voltar ao original.
 - [ ] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
 - [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
