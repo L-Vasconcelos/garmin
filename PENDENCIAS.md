@@ -41,7 +41,7 @@ Regras decididas em 21/12/2026:
 
 ## 2. Confirmar
 - [x] Prova: 10 km em 30/01/2027. O app já usa esses valores.
-- [ ] O que grava cada treino: corrida e musculação saem do mesmo aparelho?
+- [x] O que grava cada treino: corrida e musculação saem do mesmo relógio (confirmado em 21/12/2026). Os dois vão para o Garmin Connect, então a integração com a Garmin traria também a musculação.
 
 ## 3. Melhoria futura: dados da Garmin
 Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integração espera. Integrando pelo aplicativo, o modelo do relógio não importa.
