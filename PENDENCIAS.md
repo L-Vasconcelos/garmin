@@ -2,6 +2,36 @@
 
 Estado em 21/12/2026: versão `raia-7` no ar, com Montar meu treino e a tela de perfil em tela inteira. 51 testes passando e conferida no navegador em tamanho de celular; Montar meu treino e o perfil testados no iPhone pelo usuário em 21/12/2026, tudo certo.
 
+## Retomar aqui: repaginação do app (parada em 24/12/2026)
+Protótipo pronto, esperando aprovação. Nada foi construído; o app no ar continua na `raia-7`. O link do protótipo está na memória do projeto.
+
+Decidido:
+- O app deixa de girar em torno da prova, que não vai mais acontecer. O foco passa a ser perder gordura mantendo músculo e evoluir na corrida.
+- Por semana: 3 musculações (A, B e C), 1 coringa opcional só de superiores e 3 corridas (terça forte, quinta leve, sábado longa).
+- A alimentação continua igual; só muda a aparência.
+- Garmin sem servidor. O app é só para uso próprio.
+
+Falta aprovar:
+- [ ] Nome. Sugestão: Liga. Outras opções: Ferro e Fôlego, Compasso.
+- [ ] Visual: a semana como uma barra com anilhas, musculação de um lado e corrida do outro. Abas Hoje, Semana, Comida e Evolução.
+- [ ] Plano de corrida em blocos de 6 semanas (17,5, 19,5, 20, 22, 21,5 e 13 km), com teste de 5 km na sexta. Blocos: base, resistência e velocidade.
+
+Depois do sim, nesta ordem:
+- [ ] Testar a Garmin com uma chave real pelo app Atalhos: se a chamada funciona, até que data o histórico volta, quais dados o relógio traz e quanto demora para um treino aparecer.
+- [ ] Trocar a prova pelos blocos em `plano.js`, `regras.js`, `dados-treino.js`, `telas.js`, `ajustes.js`, `telas-ajustar.js`, `assistente.js`, `app.js` e nos testes. Cópias de segurança antigas precisam continuar abrindo.
+- [ ] Construir as telas novas e mostrar antes de publicar.
+
+Como a Garmin funciona:
+- A API pessoal é oficial, para uso próprio. A chave é criada em https://connect.garmin.com/app/settings/personalApiToken, vale de 30 dias a 1 ano e aparece uma vez só. Dúvidas: https://developer.garmin.com/gc-developer-program/personal/personal-faq/.
+- Ela recusa chamadas do navegador (erro 403, testado em 24/12/2026). Por isso o atalho do iPhone busca e copia, e a pessoa cola no app.
+- A chave fica só no atalho: nunca no repositório, na cópia de segurança nem em conversa.
+- Carga e repetições continuam marcadas no app; o relógio completa com tempo e batimentos.
+
+Regras propostas:
+- Nenhuma corrida mais de 10% acima da mais longa dos últimos 30 dias.
+- Sinais do dia: variação do coração abaixo do normal, repouso 5 bpm acima e sono abaixo de 6 h. Um sinal mantém o treino, dois deixam mais leve, três pedem descanso.
+- Calorias do relógio nunca mudam a dieta.
+
 ## Tela de perfil: como ficou
 - [x] Perfil com peso, altura, idade e sexo na primeira abertura, editável em Evolução > Ajustar plano > Seus dados.
 - [x] Calorias, proteína e porções calculadas para descanso, treino e longão e para as dietas Ideal, Apertada e Mediana (`app/perfil.js`).
@@ -40,11 +70,11 @@ Regras decididas em 21/12/2026:
 - [ ] Testar em Android, se o app não for ficar só no iPhone.
 
 ## 2. Confirmar
-- [x] Prova: 10 km em 30/01/2027. O app já usa esses valores.
+- [x] Prova de 10 km em 30/01/2027: não vai mais acontecer (24/12/2026). O app no ar ainda conta os dias para ela, até a repaginação.
 - [x] O que grava cada treino: corrida e musculação saem do mesmo relógio (confirmado em 21/12/2026). Os dois vão para o Garmin Connect, então a integração com a Garmin traria também a musculação.
 
 ## 3. Melhoria futura: dados da Garmin
-Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integração espera. Integrando pelo aplicativo, o modelo do relógio não importa.
+Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integração espera. Retomado em 24/12/2026: vale o que está em "Retomar aqui", no começo deste arquivo. Integrando pelo aplicativo, o modelo do relógio não importa.
 
 Sem conexão com o Strava: a política da API limita a guarda dos dados a 7 dias e proíbe uso com IA (https://www.strava.com/legal/api_policy), e criar a conexão exige assinatura paga.
 
