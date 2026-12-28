@@ -1,35 +1,118 @@
 # Pendências
 
-Estado em 21/12/2026: versão `raia-7` no ar, com Montar meu treino e a tela de perfil em tela inteira. 51 testes passando e conferida no navegador em tamanho de celular; Montar meu treino e o perfil testados no iPhone pelo usuário em 21/12/2026, tudo certo.
+Estado em 28/12/2026: versão `raia-8` no ar, o Treino Híbrido, publicada com o sim do usuário. Falta reinstalar no iPhone.
 
-## Retomar aqui: repaginação do app (parada em 24/12/2026)
-Protótipo pronto, esperando aprovação. Nada foi construído; o app no ar continua na `raia-7`. O link do protótipo está na memória do projeto.
+## Retomar aqui: repaginação do app (construída em 28/12/2026)
+Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
+
+Falta, nesta ordem:
+- [x] O usuário viu o resultado e mandou publicar em 28/12/2026. Um push na `main` publica sozinho.
+- [ ] Reinstalar no iPhone, uma vez só, depois de publicar (passos em "Depois do sim").
+- [ ] Testar a Garmin com uma chave real. O leitor segue os campos da documentação oficial, mas nunca viu uma resposta de verdade.
+- [ ] Aprovar a quilometragem dos blocos 2 e 3 antes de 15/02/2027. Até lá, depois da semana 6, o app repete as quantidades da semana 3 e oferece recomeçar o bloco.
+
+Como ficou:
+- [x] Abas Hoje, Semana, Comida e Evolução, mais Musculação, Corrida, Estudos e Garmin. A barra com anilhas mostra a semana.
+- [x] Blocos de 6 semanas no lugar da prova, com começo em 04/01/2027. Dá para adiar ou recomeçar em Ajustar > Corrida.
+- [x] Antes do bloco começar, o app mostra musculação com 2 séries e só corrida leve. Escolha minha: a forte e a longa entram na semana 1.
+- [x] Quem vem da `raia-7` entra no plano novo. Registros, comida, perfil, horários, dores e equipamento continuam. As trocas de exercício feitas nos treinos antigos saem, e um treino montado no questionário volta com Desfazer, em Ajustar. O texto original fica guardado no aparelho, na chave `raia.v1.antiga`, como rede de segurança; Apagar meus dados também o remove.
+- [x] Montar meu treino usa pares na mesma seção como padrão. Trincas ficaram como última opção, com aviso.
+- [x] Uma corrida feita em outro dia da semana conta para a sessão mais parecida.
+- [x] Comida igual. A única diferença: sexta conta como dia de descanso, a não ser que a coringa seja corrida; segunda e quarta contam como dia de treino.
+- [x] Sono e coração: um sinal mantém o treino, dois trocam a corrida do dia por uma leve de 4 km e tiram uma série da musculação, três pedem descanso. Só funciona depois que a Garmin mandar os dados. Dá para apagar sono e coração na tela Garmin.
+- [x] 61 testes passando, incluindo uma cópia gerada pelo código da `raia-7`. Telas conferidas em 390 e 320 px, atualização da `raia-7` para a `raia-8` e uso sem internet conferidos no navegador do computador, não no iPhone.
 
 Decidido:
+- Nome: Treino Híbrido. Embaixo do ícone fica só "Híbrido", porque o iPhone corta nomes longos. As chaves de armazenamento `raia.*` não mudam, para não perder os registros.
+- Visual: aprovado; o protótipo foi refeito em 28/12/2026 com a semana nova, no mesmo link. A semana como uma barra com anilhas, musculação em azul e corrida em amarelo. Abas Hoje, Semana, Comida e Evolução.
 - O app deixa de girar em torno da prova, que não vai mais acontecer. O foco passa a ser perder gordura mantendo músculo e evoluir na corrida.
-- Por semana: 3 musculações (A, B e C), 1 coringa opcional só de superiores e 3 corridas (terça forte, quinta leve, sábado longa).
+- Por semana: 3 musculações (A, B e C), 3 corridas (segunda leve, quarta forte, longa no sábado ou no domingo) e 1 corrida coringa, se der. Mudou em 28/12/2026: antes o coringa era de superiores.
+- Sem trincas: a academia separa os aparelhos por seção. Exercícios em pares na mesma seção.
+- A musculação serve à corrida: mais perna, exercícios com uma perna só e fortalecimento da canela (tibial) e da panturrilha. Pedido em 28/12/2026.
 - A alimentação continua igual; só muda a aparência.
-- Garmin sem servidor. O app é só para uso próprio.
+- Garmin sem servidor, então não precisa de conta no Cloudflare. O app é só para uso próprio.
 
-Falta aprovar:
-- [ ] Nome. Sugestão: Liga. Outras opções: Ferro e Fôlego, Compasso.
-- [ ] Visual: a semana como uma barra com anilhas, musculação de um lado e corrida do outro. Abas Hoje, Semana, Comida e Evolução.
-- [ ] Plano de corrida em blocos de 6 semanas (17,5, 19,5, 20, 22, 21,5 e 13 km), com teste de 5 km na sexta. Blocos: base, resistência e velocidade.
+Aprovado pelo usuário em 28/12/2026 (terceira proposta do dia):
+- [x] Semana, musculação em pares e bloco de 6 semanas abaixo, com início em 04/01/2027. O protótipo já mostra tudo isto.
+
+Pedido do usuário em 28/12/2026: corridas na segunda, na quarta, uma coringa e a longa no sábado ou no domingo; musculação com foco em perna para a corrida; sem trincas, porque a academia separa os aparelhos por seção; tudo com base científica.
+
+| Dia | Meio-dia | Noite |
+|---|---|---|
+| Segunda | Musculação A, perna | Corrida leve |
+| Terça | Musculação B, superiores | |
+| Quarta | | Corrida forte |
+| Quinta | Musculação C, perna pesada | |
+| Sexta | | Coringa leve, se der |
+| Sábado ou domingo | Corrida longa, 8h; o outro dia é descanso | |
+
+Musculação. Cada par fica na mesma seção: faz os dois, descansa e repete. Aparelho ocupado: um de cada vez. Semanas 1 e 6 com 2 séries em tudo.
+
+| Treino | Seção | Exercícios | Séries e repetições | Descanso |
+|---|---|---|---|---|
+| A, segunda, 46 min | Banco e halteres | Subida no banco* + prancha lateral | 3 × 8 por perna; 3 × 30 s por lado | 60 s |
+| | Banco e colchonete | Elevação pélvica* + dead bug | 3 × 8 a 10 por perna; 3 × 10 por lado | 60 s |
+| | Aparelhos de perna | Mesa flexora* + panturrilha sentado | 3 × 10 por perna; 3 × 12 a 15 | 60 s |
+| | Quadril e canela | Cadeira abdutora + ponta do pé | 3 × 12 a 15; 3 × 15 a 20 | 45 s |
+| B, terça, 44 min | Banco e halteres | Supino reto com halteres + serrote | 3 × 8 a 12 | 90 s |
+| | Banco inclinado | Supino inclinado + elevação lateral | 3 × 8 a 12; 3 × 12 a 15 | 75 s |
+| | Polia alta | Puxada na frente + tríceps na corda | 3 × 8 a 12; 3 × 10 a 15 | 60 s |
+| | Polias | Crucifixo na polia + remada baixa | 3 × 12 a 15; 3 × 8 a 12 | 60 s |
+| C, quinta, 45 min | Aquecimento | Saltinhos no lugar | 3 × 15 | 45 s |
+| | Barra livre | Agachamento livre | 3 × 5 a 6 | 2min30 |
+| | Banco e halteres | Búlgaro* + ponta do pé | 3 × 6 a 8 por perna; 3 × 15 a 20 | 90 s |
+| | Halteres | Stiff em uma perna* | 3 × 8 por perna | 60 s |
+| | Aparelhos de perna | Panturrilha em pé | 3 × 6 a 10 | 60 s |
+
+\* Uma perna de cada vez. Na A, parar com 3 repetições sobrando; na C, com 2.
+
+Corridas. Leve e longa: 7:00 a 7:50 por km. Firme: 5:55 a 6:15. Forte: 5:25 a 5:40. A forte começa com 10 min leves e termina com 8 min leves (5 min na semana 1).
+
+| Semana | Segunda, leve | Quarta, forte | Longa | Total | Coringa na sexta |
+|---|---|---|---|---|---|
+| 1, 04/01 | 4,5 km | 5 km: 8 × 1 min forte, 1min30 de trote | 8 km | 17,5 | 4 km |
+| 2, 11/01 | 5 km | 6 km: 6 × 400 m forte, 1min30 de trote | 8,5 km | 19,5 | 4 km |
+| 3, 18/01 | 5 km | 6 km: 3 × 6 min firme, 2 min de trote | 9 km | 20 | 4 km |
+| 4, 25/01 | 5 km | 7,5 km: 5 × 800 m forte, 2 min de trote | 9,5 km | 22 | 5 km |
+| 5, 01/02 | 5,5 km | 6 km: 2 × 10 min firme, 3 min de trote | 10 km | 21,5 | 5 km |
+| 6, 08/02 | 4 km | 4 km leve | Teste: 1 km leve e 5 km | 14 | sem |
+
+Séries por semana, contando meia para músculo que ajuda: canela 6, panturrilha 6, quadríceps 9, glúteo 12, posterior 7,5, peito 9, costas 9, tríceps 6, ombro 6, bíceps 4,5, abdômen 6.
+
+Base científica, conferida em 28/12/2026:
+- Carga de 80% do máximo ou mais melhora o tempo de prova: revisão com 38 estudos e 894 corredores (https://pmc.ncbi.nlm.nih.gov/articles/PMC11258194/). Saltos melhoram a economia até 12 km/h (https://pmc.ncbi.nlm.nih.gov/articles/PMC11052887/).
+- Musculação de perna atrapalha a corrida por 24 a 48 h, mais nas primeiras sessões (https://doi.org/10.1139/apnm-2017-0214, 12 homens sem prática). Outra revisão viu pouco efeito nas corridas leves (https://pmc.ncbi.nlm.nih.gov/articles/PMC9385928/). Ponto fraco do plano: perna ao meio-dia e corrida leve na mesma segunda.
+- Correr de 10% a 30% além da maior corrida dos últimos 30 dias elevou lesões em 64% (https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/). A longa sobe no máximo 6% por semana.
+- Fortalecer pé e tornozelo reduziu lesões em 118 corredores (https://doi.org/10.1177/0363546520969205). Juntando todos os programas de exercício, o efeito não é claro (https://pmc.ncbi.nlm.nih.gov/articles/PMC11127851/). Não há prova boa só para a canela.
+- Três treinos por semana renderam o mesmo que quatro, com 17% menos tempo (https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2019.00070/full).
+- Uma perna ou as duas: empate em 27 corredores, com saltos (https://journal.iusca.org/index.php/Journal/article/view/36).
 
 Depois do sim, nesta ordem:
+- [x] Corridas no Garmin Connect, montadas pelo site em 28/12/2026: 17 treinos e 23 datas no calendário, de 04/01 a 13/02/2027 (longa e teste no sábado, coringa na sexta, marcado como opcional). Conferido no calendário do site.
+- Musculação fora do Garmin, a pedido do usuário no mesmo dia: os três treinos de força criados foram apagados. O plano de musculação aprovado continua valendo para o app. O site aceita pares no mesmo bloco de repetição, se um dia voltar.
+- A quilometragem ficou como aprovada, por escolha do usuário, avisado de que a primeira longa, de 8 km, passa do que ele vinha correndo.
+- [ ] Sincronizar o relógio pelo app Garmin Connect do celular e ver se o treino de 04/01 aparece.
 - [ ] Testar a Garmin com uma chave real pelo app Atalhos: se a chamada funciona, até que data o histórico volta, quais dados o relógio traz e quanto demora para um treino aparecer.
-- [ ] Trocar a prova pelos blocos em `plano.js`, `regras.js`, `dados-treino.js`, `telas.js`, `ajustes.js`, `telas-ajustar.js`, `assistente.js`, `app.js` e nos testes. Cópias de segurança antigas precisam continuar abrindo.
-- [ ] Construir as telas novas e mostrar antes de publicar.
+- [x] Trocar a prova pelos blocos e entrar com a musculação nova. Cópias de segurança antigas continuam abrindo.
+- [x] Construir as telas novas.
+- [x] Mostrar antes de publicar.
+- [ ] Reinstalar no iPhone pelo endereço novo, uma vez só, quando a versão nova estiver no ar: o nome e o ícone só mudam reinstalando. Antes, salvar a cópia no ícone antigo (Evolução > Cópia de segurança > Salvar cópia) e só apagar esse ícone depois de restaurar a cópia no novo.
 
 Como a Garmin funciona:
-- A API pessoal é oficial, para uso próprio. A chave é criada em https://connect.garmin.com/app/settings/personalApiToken, vale de 30 dias a 1 ano e aparece uma vez só. Dúvidas: https://developer.garmin.com/gc-developer-program/personal/personal-faq/.
+- A API pessoal é oficial, para uso próprio. A chave é criada em https://connect.garmin.com/app/settings/personalApiToken, vale 30, 90 ou 180 dias ou 1 ano e aparece uma vez só. Dúvidas: https://developer.garmin.com/gc-developer-program/personal/personal-faq/.
+- São duas chamadas, conferidas em 28/12/2026 no exemplo oficial (https://github.com/garmin/connect-personal-api-python). Servidor: `https://personal.connectapi.garmin.com`.
+  1. `POST /personalapitoken-service/personal-api/personal-api-key/token` com o cabeçalho `Authorization: ApiKey CHAVE`. A resposta é o acesso, em texto puro, que vale 24 horas.
+  2. `GET` dos dados com `Authorization: Bearer ACESSO`. Atividades: `/activitylist-service/activities/search/activities?start=0&limit=20&startDate=AAAA-MM-DD`. Sono: `/sleep-service/sleep/dailySleepSummariesByDate?startDate=INICIO&endDate=FIM`, até 31 dias. Variação do coração: `/hrv-service/hrv/daily/INICIO/FIM`. Resumo do dia: `/usersummary-service/v2/dailysummaries?startDate=INICIO&endDate=FIM`.
+- Campos conferidos na documentação oficial em 28/12/2026 (https://developer.garmin.com/gc-developer-program/personal/swagger-docs/, só abre com JavaScript): atividades com `activityType.typeKey`, `startTimeLocal`, `distance` em metros, `duration` e `movingDuration` em segundos, `averageHR` e `maxHR`; sono com `calendarDate` e `sleepTimeSeconds`; variação em `hrvSummaries` com `lastNightAvg`, `status` e `baseline.balancedLow`; repouso em `data[].heartRate.restingValue`. O leitor é `app/garmin.js`.
+- O passo a passo do atalho, com o nome Buscar Garmin, está na tela Garmin do app.
+- O limite de chamadas e o alcance do histórico não estão nas páginas lidas; o teste com chave real responde.
 - Ela recusa chamadas do navegador (erro 403, testado em 24/12/2026). Por isso o atalho do iPhone busca e copia, e a pessoa cola no app.
 - A chave fica só no atalho: nunca no repositório, na cópia de segurança nem em conversa.
 - Carga e repetições continuam marcadas no app; o relógio completa com tempo e batimentos.
 
 Regras propostas:
-- Nenhuma corrida mais de 10% acima da mais longa dos últimos 30 dias.
-- Sinais do dia: variação do coração abaixo do normal, repouso 5 bpm acima e sono abaixo de 6 h. Um sinal mantém o treino, dois deixam mais leve, três pedem descanso.
+- Nenhuma corrida mais de 10% acima da mais longa dos últimos 30 dias. Não entrou no app: a quilometragem aprovada passa disso na primeira longa.
+- Sinais do dia: variação do coração abaixo do normal, repouso 5 bpm acima e sono abaixo de 6 h. Um sinal mantém o treino, dois deixam mais leve, três pedem descanso. Entrou no app.
 - Calorias do relógio nunca mudam a dieta.
 
 ## Tela de perfil: como ficou
@@ -64,14 +147,14 @@ Regras decididas em 21/12/2026:
 - [x] Montar meu treino no iPhone: responder o questionário, conferir a prévia, fazer um treino em séries tradicionais e voltar ao original.
 - [x] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
-- [ ] Montar o atalho Raia seguindo a tela e corrigir os nomes das ações que estiverem diferentes.
+- [ ] Montar o atalho Buscar Garmin seguindo a tela e corrigir os nomes das ações que estiverem diferentes. O do app Saúde, antes chamado Raia, agora é Buscar Saúde e só serve para quem não usa a Garmin.
 - [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
 - [ ] Ligar o assistente com uma chave válida e fazer alguns pedidos reais. Até agora só a recusa de chave errada foi testada na API; o resto, com respostas simuladas.
 - [ ] Testar em Android, se o app não for ficar só no iPhone.
 
 ## 2. Confirmar
-- [x] Prova de 10 km em 30/01/2027: não vai mais acontecer (24/12/2026). O app no ar ainda conta os dias para ela, até a repaginação.
-- [x] O que grava cada treino: corrida e musculação saem do mesmo relógio (confirmado em 21/12/2026). Os dois vão para o Garmin Connect, então a integração com a Garmin traria também a musculação.
+- [x] Prova de 10 km em 30/01/2027: não vai mais acontecer (24/12/2026).
+- [x] O que grava cada treino: corrida e musculação saem do mesmo relógio (confirmado em 21/12/2026). Os dois vão para o Garmin Connect, então a busca na Garmin traz também a musculação, sem as cargas.
 
 ## 3. Melhoria futura: dados da Garmin
 Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integração espera. Retomado em 24/12/2026: vale o que está em "Retomar aqui", no começo deste arquivo. Integrando pelo aplicativo, o modelo do relógio não importa.

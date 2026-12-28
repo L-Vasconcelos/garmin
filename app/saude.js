@@ -4,7 +4,7 @@
 // Tudo é lido aqui no aparelho. Nada sai dele.
 const MES = { jan:0, fev:1, feb:1, mar:2, abr:3, apr:3, mai:4, may:4, jun:5, jul:6, ago:7, aug:7, set:8, sep:8, out:9, oct:9, nov:10, dez:11, dec:11 };
 const p2 = n => String(n).padStart(2,'0');
-const isoDia = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`; };
+export const isoDia = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`; };
 
 // O Atalhos escreve a data conforme o idioma e o formato escolhido; aqui valem os mais comuns.
 export function lerData(s) {
@@ -56,7 +56,7 @@ const mover = l => { let t = l.at(-1).z - l[0].i; for (let k = 1; k < l.length; 
 export function lerTexto(txt) {
   const dist = [], fc = [], treinos = []; let ruins = 0, linhas = 0;
   for (const bruta of String(txt).split(/\r?\n/)) {
-    const l = bruta.trim(); if (!/^[DFT]\s*\|/i.test(l)) { if (l && !/^raia/i.test(l)) ruins++; continue; }
+    const l = bruta.trim(); if (!/^[DFT]\s*\|/i.test(l)) { if (l && !/^(raia|h[ií]brido|buscar)/i.test(l)) ruins++; continue; }
     linhas++; const c = l.split('|').map(x => x.trim()), k = c[0].toUpperCase(), i = lerData(c[1]);
     if (Number.isNaN(i)) { ruins++; continue; }
     if (k === 'F') { const v = lerValor(c[2]).n; if (v > 25 && v < 240) fc.push({ i, v }); else ruins++; continue; }
@@ -76,7 +76,7 @@ export function lerTexto(txt) {
   return { linhas, ruins, fc, forca:treinos.filter(t => /for[cç]a|strength|muscula|funcional/i.test(t.tipo)).map(t => ({ ini:t.i, fim:t.z, fc:media(dentro(t.i, t.z)) })),
     corridas:corridas.sort((a, b) => a.i-b.i).map(c => { const b = dentro(c.i, c.z); return { d:isoDia(c.i), ini:c.i, km:Math.round(c.m/10)/100, seg:c.mov, fc:media(b), fcmax:b.length ? Math.round(Math.max(...b)) : null }; }) };
 }
-// Batimentos durante os treinos registrados no Raia.
+// Batimentos durante os treinos registrados no app.
 export const batimentos = (fc, ini, fim) => { const l = fc.filter(x => x.i >= ini && x.i <= fim).map(x => x.v); return l.length ? { fc:media(l), fcmax:Math.round(Math.max(...l)) } : null; };
 
 // ---------- arquivo exportado do app Saúde ----------

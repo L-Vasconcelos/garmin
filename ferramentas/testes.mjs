@@ -9,47 +9,65 @@ import * as N from '../app/plano.js';
 import * as A from '../app/ajustes.js';
 import * as H from '../app/saude.js';
 import * as F from '../app/perfil.js';
+import * as G from '../app/garmin.js';
+import * as K from '../app/copia.js';
+import { readFileSync, readdirSync } from 'node:fs';
 const { EX, TREINOS, SEMANAS, CARDAPIO, METAS } = N;
 
-const P = '2027-02-28', semana = (s, p = P, l = N.PADRAO.dias) => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(s, k), p, l));
+const I = '2027-01-04', semana = (s, i = I, l = N.PADRAO.dias) => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(s, k), i, l));
 
-test('semanas contam até a prova', () => {
-  for (const [d, w] of [['2026-12-15',0],['2026-12-21',1],['2027-02-21',9],['2027-02-22',10],[P,10],['2027-03-01',11]]) assert.equal(R.semanaDoPlano(d, P).w, w, d);
-  assert.equal(R.semanaDoPlano('2027-02-28', '2027-02-27').w, 11);
+test('o bloco tem 6 semanas a partir de uma segunda', () => {
+  for (const [d, w] of [['2026-12-28',0],['2027-01-03',0],[I,1],['2027-01-10',1],['2027-01-11',2],['2027-02-08',6],['2027-02-14',6],['2027-02-15',7],['2027-06-01',7]]) assert.equal(R.semanaDoPlano(d, I).w, w, d);
+  assert.equal(R.semanaDoPlano('2027-01-13', I).rotulo, 'Semana 2 de 6');
+  // Quem abre o app pela primeira vez começa na segunda do plano ou, depois dela, na segunda da vez.
+  for (const [h, i] of [['2026-12-20',I],['2027-01-04',I],['2027-01-10',I],['2027-01-13','2027-01-11'],['2027-01-15','2027-01-18'],['2027-01-17','2027-01-18']]) assert.equal(N.inicioPara(h), i, h);
+  assert.equal(N.arrumar({ inicio:'2027-01-07' }).inicio, I, 'começo no meio da semana vira segunda');
 });
-test('3 treinos de força e 3 corridas em dias alternados, em toda semana', () => {
-  for (let i = 0; i < 9; i++) {
-    const a = semana(R.somaDias('2026-12-21', i*7));
-    assert.deepEqual(a.map(x => x.treino), ['A',null,'B',null,'C',null,null]);
-    assert.deepEqual(a.map(x => x.corrida?.tipo), [undefined,'q',undefined,'l',undefined,'g',undefined]);
+test('semana aprovada: A e leve na segunda, B na terça, forte na quarta, C na quinta, coringa na sexta e longa no sábado', () => {
+  for (let i = 0; i < 6; i++) {
+    const a = semana(R.somaDias(I, i*7)), fim = i === 5;
+    assert.deepEqual(a.map(x => x.treino), ['A','B',null,'C',null,null,null]);
+    assert.deepEqual(a.map(x => x.corrida?.tipo), ['l',undefined,fim ? 'l' : 'q',undefined,fim ? undefined : 'x',fim ? 't' : 'g',undefined]);
   }
-  const w = semana('2027-02-22');
-  assert.deepEqual(w.map(x => x.treino), ['A',null,'B',null,null,null,null]);
-  assert.equal(w[5].corrida, null); assert.equal(w[6].corrida.tipo, 'prova');
+  const dom = semana(I, I, { ...N.PADRAO.dias, g:0 }); assert.equal(dom[5].corrida, null); assert.equal(dom[6].corrida.tipo, 'g');
+  // Antes do bloco só há corrida leve; depois dele a semana continua montada.
+  assert.deepEqual(semana('2026-12-28').map(x => x.corrida?.tipo).filter(Boolean), ['l','x']); assert.ok(semana('2027-03-01').every((x, i) => !!x.treino === [0,1,3].includes(i)));
 });
-test('prova no sábado e longão no domingo', () => {
-  assert.equal(R.agenda('2027-02-27','2027-02-27').corrida.tipo, 'prova');
-  assert.equal(R.agenda('2026-12-27', P, { ...N.PADRAO.dias, g:0 }).corrida.tipo, 'g'); assert.equal(R.agenda('2026-12-26', P, { ...N.PADRAO.dias, g:0 }).corrida, null);
+test('quilometragem aprovada, semana por semana, e a longa sobe aos poucos', () => {
+  assert.deepEqual(SEMANAS.map(w => [w.l.km, w.q.km, w.g.km, w.x?.km ?? null, N.kmSemana(w)]), [[4.5,5,8,4,17.5],[5,6,8.5,4,19.5],[5,6,9,4,20],[5,7.5,9.5,5,22],[5.5,6,10,5,21.5],[4,4,6,null,14]]);
+  assert.deepEqual(SEMANAS.map(w => w.v), [2,3,3,3,3,2]); assert.ok(SEMANAS[5].g.teste);
+  for (const porcento of [60,80,100,120]) { const S = N.montar(N.arrumar({ volume:porcento })).SEMANAS; for (let i = 1; i < 5; i++) assert.ok(S[i].g.km <= S[i-1].g.km*1.1 + 1e-9, `${porcento}% semana ${i+1}`); assert.equal(S[5].g.km, 6); assert.equal(S[3].q.km, 7.5); }
 });
-test('volume de corrida nunca passa de 15% acima do maior volume anterior', () => {
-  let m = 0; for (const s of SEMANAS) { const t = s.q.km+s.l.km+s.g.km; if (m) assert.ok(t <= m*1.15, `${m} -> ${t}`); m = Math.max(m, t); }
-});
-test('exercícios e trocas existem', () => {
-  for (const t of Object.values(TREINOS)) for (const x of t.tri) { assert.equal(x.ex.length, 3); x.ex.forEach(e => assert.ok(EX[e], e)); }
-  for (const t of Object.values(TREINOS)) for (const e of t.tri.flatMap(x => x.ex)) assert.ok(N.opcoesTroca(EX, e, N.arrumar({})).length >= 3, e);
-  for (const [k, e] of Object.entries(EX)) { assert.ok(N.MUSCULOS[e.m], k); e.s.forEach(m => assert.ok(N.MUSCULOS[m], k)); e.x.forEach(x => assert.ok(N.PARTE_CORPO[x], k)); }
-});
-test('tempo estimado cabe em 50 minutos', () => {
-  for (const [k, t] of Object.entries(TREINOS)) {
-    const min = (5*60 + t.tri.reduce((a, x) => a + 3*(3*40 + 2*20 + x.desc), 0))/60;
-    assert.ok(min <= 50, `${k} ${min}`); assert.ok(Math.abs(min - t.min) <= 3, `${k} estimado ${min}, escrito ${t.min}`);
+test('musculação: blocos de 1 ou 2 exercícios da mesma seção, com trocas para todos', () => {
+  for (const [k, e] of Object.entries(EX)) { assert.ok(N.MUSCULOS[e.m], k); e.s.forEach(m => assert.ok(N.MUSCULOS[m], k)); e.x.forEach(x => assert.ok(N.PARTE_CORPO[x], k)); assert.ok(N.PARENTE[e.m]?.every(m => N.MUSCULOS[m]), k); }
+  assert.deepEqual(Object.keys(TREINOS), ['A','B','C']);
+  for (const t of Object.values(TREINOS)) for (const x of t.tri) {
+    assert.ok(x.ex.length === 1 || x.ex.length === 2, x.n); x.ex.forEach(e => assert.ok(EX[e], e)); assert.equal(new Set(x.ex.map(e => EX[e].m)).size, x.ex.length, `${x.n} repete músculo`);
+    assert.equal(new Set(x.ex.map(e => EX[e].q).filter(q => q !== 'corpo')).size <= 1, true, `${x.n} mistura seções`);
+    for (const e of x.ex) assert.ok(N.opcoesTroca(EX, e, N.arrumar({})).length >= 3, e);
   }
+  assert.deepEqual(TREINOS.A.tri.map(x => x.ex.map(e => `${e} ${N.faixaTxt(EX[e])}`)), [['subida 8','pranchalat 30'],['pelvicauni 8 a 10','deadbug 10'],['flexorauni 10','pantsent 12 a 15'],['abdutora 12 a 15','pontape 15 a 20']]);
+  assert.deepEqual(TREINOS.C.tri.map(x => [x.desc, ...x.ex.map(e => `${e} ${N.faixaTxt(EX[e])}`)]), [[45,'saltinhos 15'],[150,'agacho 5 a 6'],[90,'bulgaro 6 a 8','pontape 15 a 20'],[60,'stiffuni 8'],[60,'panturr 6 a 10']]);
+});
+test('séries por semana aprovadas, com a canela e sem contar o aquecimento', () => {
+  assert.deepEqual(N.series(N.montar(N.arrumar({})), N.arrumar({})), { quad:9, post:7.5, glut:12, pant:6, canela:6, peito:9, costas:9, ombro:6, ombrot:0, bic:4.5, tri:6, abd:6 });
+});
+test('duração conta o tempo extra de quem faz um lado por vez', () => {
+  for (const [k, t] of Object.entries(TREINOS)) { const m = N.duracao(t.tri); assert.ok(Math.abs(m - t.min) <= 1.5, `${k}: conta ${m}, escrito ${t.min}`); assert.ok(m <= 50); }
+  const d = ex => N.duracao([{ ex:[ex], desc:60 }]); assert.ok(Math.abs(d('stiffuni') - d('stiff') - 2) < 1e-9, '3 séries com uma perna levam 2 minutos a mais'); assert.equal(d('deadbug'), d('prancha'), 'alternar os lados não soma tempo');
+  // Com tempo sobrando, as séries extras vão para os exercícios, não para o aquecimento.
+  assert.ok(!N.montar(N.arrumar({ tempo:60 })).TREINOS.C.tri[0].dv);
 });
 test('posição na sessão', () => {
-  const T = TREINOS.A.tri;
-  assert.deepEqual(R.posicao(0,T,3), { fim:false, total:27, t:0, v:0, l:0, de:3 }); assert.deepEqual(R.posicao(4,T,3), { fim:false, total:27, t:0, v:1, l:1, de:3 });
-  assert.deepEqual(R.posicao(9,T,3), { fim:false, total:27, t:1, v:0, l:0, de:3 }); assert.ok(R.posicao(27,T,3).fim);
-  const U = [{ ...T[0], dv:1 }, T[1], { ...T[2], dv:-1 }]; assert.deepEqual(R.posicao(12,U,3), { fim:false, total:27, t:1, v:0, l:0, de:3 }); assert.equal(R.posicao(21,U,3).de, 2);
+  const T = TREINOS.C.tri; // 1, 1, 2, 1 e 1 exercícios
+  assert.deepEqual(R.posicao(0,T,3), { fim:false, total:18, t:0, v:0, l:0, de:3 }); assert.deepEqual(R.posicao(7,T,3), { fim:false, total:18, t:2, v:0, l:1, de:3 });
+  assert.deepEqual(R.posicao(12,T,3), { fim:false, total:18, t:3, v:0, l:0, de:3 }); assert.ok(R.posicao(18,T,3).fim); assert.equal(R.posicao(0,T,2).total, 12);
+  const U = [{ ...T[0], dv:1 }, T[2], { ...T[1], dv:-1 }]; assert.deepEqual(R.posicao(4,U,3), { fim:false, total:12, t:1, v:0, l:0, de:3 }); assert.equal(R.posicao(10,U,3).de, 2);
+});
+test('corrida feita em outro dia conta para a sessão mais parecida da semana', () => {
+  const s = semana('2027-01-11').map((a, i) => a.corrida && { d:R.somaDias('2027-01-11', i), ...a.corrida }).filter(Boolean), c = (d, km) => ({ d, km, seg:km*420 }), v = l => { const m = R.casar(s, l); return s.map(x => m.get(x)?.d.slice(-2) || '-').join(' '); };
+  assert.equal(v([]), '- - - -'); assert.equal(v([c('2027-01-11', 5)]), '11 - - -'); assert.equal(v([c('2027-01-12', 5)]), '12 - - -', 'leve de segunda feita na terça');
+  assert.equal(v([c('2027-01-11', 5), c('2027-01-17', 8.6)]), '11 - - 17', 'longa feita no domingo'); assert.equal(v(['11','13','15','16','17'].map(d => c('2027-01-'+d, 5))), '11 13 15 16');
 });
 test('progressão de carga', () => {
   const t = r => [{ d:'2026-12-21', log:r.map(x => ({ ex:'supinc', kg:20, reps:x })) }];
@@ -57,9 +75,11 @@ test('progressão de carga', () => {
   assert.equal(R.sugestao(t([12,11,10]), 'supinc').kg, 20); assert.equal(R.sugestao([], 'supinc').kg, null);
 });
 test('perfil da dieta por dia', () => {
-  const f = d => R.perfilDieta('ideal', R.agenda(d, P));
-  assert.deepEqual(['2026-12-21','2026-12-26','2026-12-27'].map(f), ['treino','longo','descanso']);
-  assert.equal(R.perfilDieta('apertada', R.agenda('2026-12-26', P)), 'apertada');
+  const f = (d, c) => R.perfilDieta('ideal', R.agenda(d, I), c);
+  assert.deepEqual(['2027-01-04','2027-01-06','2027-01-09','2027-01-10'].map(d => f(d)), ['treino','treino','longo','descanso']);
+  // Coringa só muda a comida se foi corrida; o teste de 5 km não é dia de corrida longa.
+  assert.deepEqual([f('2027-01-08'), f('2027-01-08', true), f('2027-02-13')], ['descanso','treino','treino']);
+  assert.equal(R.perfilDieta('apertada', R.agenda('2027-01-09', I)), 'apertada');
 });
 test('números e tempos em português', () => {
   for (const [a, b] of [['84,5',84.5],['84.5',84.5],['1.200,5',1200.5],['',null]]) assert.equal(R.lerNum(a), b);
@@ -79,53 +99,48 @@ test('medidas caseiras', () => {
 const HOJE = '2026-12-15', base = () => N.arrumar({}), faz = (ops, c = base()) => A.propor(c, [].concat(ops), HOJE), op = (o, p) => ({ op:o, p });
 const recusa = (o, p, re) => assert.throws(() => faz(op(o, p)), e => e instanceof A.Recusa && re.test(e.message), o);
 test('sem ajustes, o plano é o original', () => {
-  const X = N.montar(base()); for (const t of 'ABCD') assert.deepEqual(X.TREINOS[t].tri.map(x => x.ex), B.TREINOS[t].tri.map(x => x.ex));
+  const X = N.montar(base()); for (const t of 'ABC') assert.deepEqual(X.TREINOS[t].tri.map(x => x.ex), B.TREINOS[t].tri.map(x => x.ex));
   assert.deepEqual(X.CARDAPIO, D.CARDAPIO); assert.deepEqual(X.METAS, D.METAS); assert.equal(X.TREINOS.A.min, B.TREINOS.A.min);
   assert.deepEqual(A.comparar(base(), base()), []); assert.deepEqual(A.avisos(base(), base(), HOJE), []);
 });
 test('troca de exercício muda só o que foi pedido e respeita as regras', () => {
-  const r = faz(op('trocar_exercicio', { treino:'A', sai:'agacho', entra:'leg' })); assert.equal(r.mudou.length, 1); assert.equal(N.montar(r.c).TREINOS.A.tri[0].ex[0], 'leg');
-  recusa('trocar_exercicio', { treino:'A', sai:'leg' }, /não está/); recusa('trocar_exercicio', { treino:'A', sai:'agacho', entra:'supinc' }, /já está/);
-  assert.throws(() => faz([op('poupar', { partes:['joelho'] }), op('trocar_exercicio', { treino:'A', sai:'caixa', entra:'agacho' })]), /poupar/);
+  const r = faz(op('trocar_exercicio', { treino:'C', sai:'agacho', entra:'leg' })); assert.equal(r.mudou.length, 1); assert.equal(N.montar(r.c).TREINOS.C.tri[1].ex[0], 'leg'); assert.equal(N.montar(r.c).TREINOS.C.tri[1].n, 'Aparelhos de perna');
+  recusa('trocar_exercicio', { treino:'A', sai:'leg' }, /não está/); recusa('trocar_exercicio', { treino:'C', sai:'agacho', entra:'bulgaro' }, /já está/); recusa('trocar_exercicio', { treino:'D', sai:'agacho' }, /A, B e C/);
+  assert.throws(() => faz([op('poupar', { partes:['joelho'] }), op('trocar_exercicio', { treino:'C', sai:N.montar(faz(op('poupar', { partes:['joelho'] })).c).TREINOS.C.tri[1].ex[0], entra:'agacho' })]), /poupar/);
+  // Quem treina uma perna de cada vez recebe primeiro outro exercício de uma perna. Aquecimento nunca é sugerido no lugar de série.
+  assert.ok(EX[N.opcoesTroca(EX, 'bulgaro', base())[0].e].uni); for (const e of ['panturr','pantsent']) assert.ok(!N.opcoesTroca(EX, e, base(), {}, 20).some(x => x.e === 'saltinhos'));
 });
 test('poupar, equipamento e foco valem em todos os treinos', () => {
-  for (const p of Object.keys(N.PARTE_CORPO)) { const X = N.montar(faz(op('poupar', { partes:[p] })).c); for (const t of 'ABCD') for (const e of X.TREINOS[t].tri.flatMap(x => x.ex)) assert.ok(!X.EX[e].x.includes(p), p+t+e); }
-  for (const [m, ok] of [['halteres',['hal','corpo']],['corpo',['corpo']]]) { const X = N.montar(faz(op('equipamento', { modo:m })).c); for (const t of 'ABCD') { const l = X.TREINOS[t].tri.flatMap(x => x.ex); assert.equal(new Set(l).size, l.length, m+t); l.forEach(e => assert.ok(ok.includes(X.EX[e].q), m+t+e)); } }
+  for (const p of Object.keys(N.PARTE_CORPO)) { const X = N.montar(faz(op('poupar', { partes:[p] })).c); for (const t of 'ABC') for (const e of X.TREINOS[t].tri.flatMap(x => x.ex)) assert.ok(!X.EX[e].x.includes(p), p+t+e); }
+  for (const [m, ok] of [['halteres',['hal','corpo']],['corpo',['corpo']]]) { const X = N.montar(faz(op('equipamento', { modo:m })).c); for (const t of 'ABC') { const l = X.TREINOS[t].tri.flatMap(x => x.ex); assert.equal(new Set(l).size, l.length, m+t); l.forEach(e => assert.ok(ok.includes(X.EX[e].q), m+t+e)); } }
   for (const [g, [, ms]] of Object.entries(N.FOCOS)) { const c = faz(op('foco', { grupo:g })).c, s = k => { const x = N.series(N.montar(k), k); return ms.reduce((a, m) => a+x[m], 0); }; assert.ok(s(c) > s(base()), g); }
 });
 test('tempo por treino é respeitado', () => { for (const m of [15,20,25,30,35,40,50,60,75]) { const X = N.montar(faz(op('tempo', { minutos:m })).c); for (const t of 'ABC') { assert.ok(X.TREINOS[t].min <= m+1, `${m} ${t} ${X.TREINOS[t].min}`); assert.ok(X.TREINOS[t].tri.length >= 1); } } });
 test('semana: melhor ordem para os dias escolhidos', () => {
-  assert.deepEqual(A.organizar([1,3,5], [2,4,6]), { A:1, B:3, C:5, D:null, E:null, F:null, q:2, l:4, g:6 });
-  for (const f of [[1,3],[2,4],[1,2,3],[1,3,5],[2,4,6],[1,2,4,5]]) for (const k of [[6],[0],[2,6],[3,0],[2,4,6],[1,3,0]]) { const c = faz(op('semana', { forca:f, corrida:k })).c, d = c.dias; assert.deepEqual('ABCD'.split('').filter(t => d[t] !== null && (t !== 'D' || c.dfixo)).map(t => d[t]).sort(), f); assert.deepEqual(['q','l','g'].map(x => d[x]).filter(x => x !== null).sort(), [...k].sort()); if (k.length > 1) assert.ok(d.g === 6 || d.g === 0); for (let i = 0; i < 80; i++) R.agenda(R.somaDias(HOJE, i), c.prova, d, c.dfixo); }
-  recusa('semana', { forca:[1], corrida:[6] }, /2 a 4/); recusa('semana', { forca:[1,3], corrida:[] }, /1 a 3/);
-  const m = faz(op('mover', { item:'g', dia:2 })).c.dias; assert.deepEqual([m.g, m.q], [2, 6]);
-});
-test('nada pesado nos dois dias antes da prova, em qualquer semana', () => {
-  for (const d of [{ ...N.PADRAO.dias, A:5, B:6 }, { A:0, B:5, C:2, D:null, q:6, l:4, g:1 }]) for (const x of ['2027-02-26','2027-02-27']) { const a = R.agenda(x, P, d); assert.equal(a.treino, null); assert.notEqual(a.corrida?.tipo, 'q'); assert.notEqual(a.corrida?.tipo, 'g'); }
+  assert.deepEqual(A.organizar([1,2,4], [1,3,6]), N.PADRAO.dias, 'os dias aprovados saem da própria regra');
+  for (const f of [[1,3],[2,4],[1,2,3],[1,3,5],[2,4,6],[1,2,4]]) for (const k of [[6],[0],[2,6],[3,0],[2,4,6],[1,3,0],[1,3,6]]) {
+    const c = faz(op('semana', { forca:f, corrida:k })).c, d = c.dias; assert.deepEqual('ABC'.split('').filter(t => d[t] !== null).map(t => d[t]).sort(), f); assert.deepEqual(['l','q','g'].map(x => d[x]).filter(x => x !== null).sort(), [...k].sort());
+    if (k.length > 1) assert.ok(d.g === 6 || d.g === 0); assert.ok(d.x === null || (!k.includes(d.x) && (d.x+1)%7 !== d.q), `coringa em ${d.x}`); if (f.length === 2) assert.equal(d.A, null, 'com 2 dias ficam superiores e perna pesada');
+    for (let i = 0; i < 60; i++) R.agenda(R.somaDias(HOJE, i), I, d);
+  }
+  recusa('semana', { forca:[1], corrida:[6] }, /2 ou 3/); recusa('semana', { forca:[1,2,4,5], corrida:[6] }, /Montar meu treino/); recusa('semana', { forca:[1,3], corrida:[] }, /1 a 3/);
+  assert.equal(faz(op('semana', { forca:[1,2,4], corrida:[1,3,6], coringa:false })).c.dias.x, null);
+  const m = faz(op('mover', { item:'g', dia:3 })).c.dias; assert.deepEqual([m.g, m.q], [3, 6]);
+  const dom = faz(op('mover', { item:'g', dia:0 })); assert.deepEqual([dom.c.dias.g, dom.c.dias.x], [0, 5]); assert.deepEqual(dom.avisos, []); assert.deepEqual(dom.mudou.map(x => x.onde), ['Sábado','Domingo']);
+  assert.throws(() => faz([op('semana', { forca:[1,2,4], corrida:[3,6], coringa:false }), op('mover', { item:'x', dia:3 })]), /já tem outra/);
+  assert.ok(faz(op('mover', { item:'C', dia:5 })).avisos.some(a => /véspera da corrida longa/.test(a)));
 });
 test('ritmos vêm do tempo e limites são recusados', () => {
   const f = c => N.montar(c).RITMOS.leve.f[0]; assert.ok(f(faz(op('marca', { cinco:1500, dez:3200 })).c) < f(base()));
-  recusa('marca', { cinco:1680, dez:3000 }, /mais rápido/); recusa('prova', { data:'2027-13-40' }, /data/); recusa('prova', { km:42 }, /5, 10, 15/); assert.throws(() => faz([op('dieta', { plano:'apertada' }), op('calorias', { delta:-400 })]), /1\.700/); recusa('proteina', { gramas:20 }, /110/);
-  for (const km of [5,10,15,21.1]) { const w = N.montar(faz(op('prova', { km })).c).SEMANAS; assert.equal(w[9].g.km, km); let m = 0; for (const x of w.slice(0,9)) { const t = N.kmSemana(x); if (m) assert.ok(t <= m*1.2, `${km}: ${m} -> ${t}`); m = Math.max(m, t); } }
+  const M = N.montar(base()).RITMOS; assert.deepEqual([M.leve.f, M.ritmo.f, M.forte.f], [[420,470],[355,375],[325,340]], 'ritmos aprovados');
+  recusa('marca', { cinco:1680, dez:3000 }, /mais rápido/); assert.throws(() => faz([op('dieta', { plano:'apertada' }), op('calorias', { delta:-400 })]), /1\.700/); recusa('proteina', { gramas:20 }, /110/); recusa('volume_corrida', { porcento:150 }, /60% a 120%/);
 });
-test('o plano de corrida se ajusta a qualquer data de prova', () => {
-  const em = (data, hoje = HOJE, c = base(), km) => A.propor(c, [op('prova', { data, km })], hoje).c, totais = c => N.montar(c).SEMANAS.map(N.kmSemana);
-  const meu = em('2027-01-30', HOJE, N.arrumar({ prova:'2027-02-28', inicio:'2026-12-14' })); assert.equal(meu.inicio, '2026-12-14'); assert.deepEqual(totais(meu), [17.5,21,23.5,24,26.5,22,17.5]);
-  assert.equal(em('2027-01-30', '2026-12-18').inicio, '2026-12-21'); // sexta: começa na segunda
-  for (const km of [5,10,15,21.1]) for (let d = 0; d < 120; d++) for (const h of ['2026-12-14','2026-12-15','2026-12-18','2026-12-20']) {
-    const prova = R.somaDias(h, d), c = em(prova, h, N.arrumar({ prova:'2026-12-01', inicio:'2026-11-30' }), km), X = N.aplicar(c), S = X.SEMANAS, n = S.length, w = R.semanaDoPlano(h, prova).w;
-    assert.ok(n >= 1 && n <= 10 && S[n-1].g.prova && S[n-1].g.km === km, prova); assert.ok(w === 0 || w === 1, `${h} ${prova} começa na semana ${w}`); assert.equal(R.semanaDoPlano(prova, prova).w, n);
-    let m = 0; for (const x of S.slice(0,-1)) { const t = N.kmSemana(x); assert.ok(!x.g.prova && x.g.km >= 3); if (m) assert.ok(t <= m*1.2 + 1e-9, `${km} km, ${n} semanas: ${m} -> ${t}`); m = Math.max(m, t); }
-    let provas = 0; for (let i = 0; i <= d; i++) { const a = R.agenda(R.somaDias(h, i), prova, c.dias); if (a.corrida?.tipo === 'prova') provas++; if (d-i > 0 && d-i <= 2 && n > 1) assert.ok(!['g','q'].includes(a.corrida?.tipo) || d-i > 2 || R.segunda(R.somaDias(h, i)) !== R.segunda(prova), `${prova} véspera`); } assert.equal(provas, 1);
-  }
-  // No meio do plano, adiar ou adiantar a prova continua de onde a pessoa está, sem voltar para a adaptação.
-  const meio = N.arrumar({ prova:'2027-01-30', inicio:'2026-12-14' }), mais = em('2027-02-13', '2027-01-06', meio); assert.equal(mais.inicio, '2026-12-14'); N.aplicar(mais); assert.equal(SEM(R.semanaDoPlano('2027-01-06', mais.prova)), '4/9');
-  const longe = em('2027-08-01', '2027-01-06', meio); N.aplicar(longe); assert.equal(R.semanaDoPlano('2027-01-06', longe.prova).w, 0);
-  // Depois da prova, marcar outra começa um plano novo.
-  assert.equal(em('2027-03-20', '2027-02-02', meio).inicio, '2027-02-01');
-  N.aplicar(N.PADRAO);
+test('adiar ou recomeçar o bloco cai sempre em uma segunda', () => {
+  const em = (data, h = HOJE) => A.propor(base(), [op('inicio', { data })], h).c.inicio;
+  assert.equal(em('2027-01-11'), '2027-01-11'); assert.equal(em('2027-01-14'), '2027-01-11'); assert.equal(em('2027-02-15', '2027-02-14'), '2027-02-15');
+  recusa('inicio', { data:'2027-13-40' }, /data/); recusa('inicio', { data:'2027-09-01' }, /3 meses/); assert.throws(() => em('2027-01-04', '2027-03-01'), /já teria terminado/);
+  assert.ok(!('prova' in A.OPS) && !('prova' in N.PADRAO) && !('prova' in N.montar(base()).RITMOS));
 });
-const SEM = s => /(\d+) de (\d+)/.exec(s.rotulo).slice(1).join('/');
 test('comida: o que não come some, e as porções continuam na meta', () => {
   const ver = c => { const X = N.montar(c); for (const pf of ['apertada','mediana','treino','descanso','longo']) { let k = 0, p = 0; for (const r of X.REFS) { const o = X.CARDAPIO[r][0], q = o.q[pf]; o.i.forEach((a, i) => { assert.ok(!c.fora.includes(a), a); assert.ok(q[i] > 0); k += X.ALIMENTOS[a].v[0]*q[i]/100; p += X.ALIMENTOS[a].v[1]*q[i]/100; }); } const m = X.METAS[pf]; assert.ok(Math.abs(k/m.kcal-1) < .09, `${pf} ${k} ${m.kcal}`); assert.ok(p > m.p*.88, `${pf} prot ${p} ${m.p}`); } };
   for (const f of [['atum'],['iogurte','minas','whey'],['pao','paoint','macarrao','aveia'],['ovo'],['frango','patinho','moida']]) ver(faz(op('nao_como', { alimentos:f })).c);
@@ -143,8 +158,8 @@ test('alimentos opcionais: só entram por escolha, e as trocas fecham a meta', (
   for (const [t, l] of [['não como porco',['lombo']],['sou alérgico, não posso comer camarão',['camarao']],['não como peixe',['atum','merluza','salmao','sardinha','tilapia']],['não gosto de manga',['manga']],['não gosto de abacaxi',['abacaxi']],['não gosto de contra-filé',['contrafile']],['não gosto de banana',['banana','nanica']],['não gosto de frango',['frango','sobrecoxa']],['não gosto de filé mignon',['mignon']]]) assert.deepEqual(fora(t), l, t);
 });
 test('cadastros entram limpos e funcionam', () => {
-  const c = faz([op('novo_exercicio', { nome:'<img src=x onerror=1>Agachamento sissy', musculo:'quad', equipamento:'corpo', unidade:'corpo', de:8, ate:12, treino:'A', sai:'agacho' }), op('novo_alimento', { nome:'Skyr <b>', grupo:'leite', kcal:63, proteina:11, gordura:.2, carboidrato:4 }), op('novo_prato', { refeicao:'lanche', nome:'Skyr com banana', alimentos:['m1','banana','aveia'] })]).c, X = N.montar(c);
-  assert.equal(X.TREINOS.A.tri[0].ex[0], 'm1'); assert.ok(!/[<>]/.test(X.EX.m1.n + X.ALIMENTOS.m1.n)); assert.ok(X.CARDAPIO.lanche.some(o => o.n === 'Skyr com banana'));
+  const c = faz([op('novo_exercicio', { nome:'<img src=x onerror=1>Agachamento sissy', musculo:'quad', equipamento:'corpo', unidade:'corpo', de:8, ate:12, treino:'C', sai:'agacho' }), op('novo_alimento', { nome:'Skyr <b>', grupo:'leite', kcal:63, proteina:11, gordura:.2, carboidrato:4 }), op('novo_prato', { refeicao:'lanche', nome:'Skyr com banana', alimentos:['m1','banana','aveia'] })]).c, X = N.montar(c);
+  assert.equal(X.TREINOS.C.tri[1].ex[0], 'm1'); assert.ok(!/[<>]/.test(X.EX.m1.n + X.ALIMENTOS.m1.n)); assert.ok(X.CARDAPIO.lanche.some(o => o.n === 'Skyr com banana'));
   assert.deepEqual(N.arrumar(JSON.parse(JSON.stringify(c))), c);
 });
 test('ajustes estragados viram ajustes válidos', () => {
@@ -153,7 +168,7 @@ test('ajustes estragados viram ajustes válidos', () => {
 test('desfazer e voltar ao original', () => { const c = faz([op('foco', { grupo:'peito' }), op('tempo', { minutos:30 }), op('refeicoes', { quantas:3 }), op('volume_corrida', { porcento:80 })]).c; assert.deepEqual(A.comparar(base(), faz(op('original', { parte:'tudo' }), c).c), []); });
 test('pedidos em texto livre', () => {
   const e = (t, c) => A.entender(t, c || base());
-  for (const [t, o, p] of [['troca agachamento livre por leg press','trocar_exercicio',{ treino:'A', sai:'agacho', entra:'leg' }],['estou com dor no joelho','poupar',{ partes:['joelho'] }],['só tenho 30 minutos','tempo',{ minutos:30 }],['passar o longão para domingo','mover',{ item:'g', dia:0 }],['quero treinar segunda, quarta e sexta','semana',{ forca:[1,3,5] }],['corri 5 km em 26:30','marca',{ cinco:1590, dez:4080 }],['não gosto de atum','nao_como',{ alimentos:['atum'] }],['quero foco no peito','foco',{ grupo:'peito' }],['só tenho halteres','equipamento',{ modo:'halteres' }],['3 refeições por dia','refeicoes',{ quantas:3 }]]) { const r = e(t); assert.equal(r[0]?.op, o, t); assert.deepEqual(r[0].p, p, t); faz(r); }
+  for (const [t, o, p] of [['troca agachamento livre por leg press','trocar_exercicio',{ treino:'C', sai:'agacho', entra:'leg' }],['estou com dor no joelho','poupar',{ partes:['joelho'] }],['só tenho 30 minutos','tempo',{ minutos:30 }],['passar a corrida longa para domingo','mover',{ item:'g', dia:0 }],['passar o longão para domingo','mover',{ item:'g', dia:0 }],['mudar a corrida forte para quinta','mover',{ item:'q', dia:4 }],['passar a musculação C para sexta','mover',{ item:'C', dia:5 }],['quero treinar segunda, quarta e sexta','semana',{ forca:[1,3,5] }],['começar o bloco em 11 de janeiro de 2027','inicio',{ data:'2027-01-11' }],['corri 5 km em 26:30','marca',{ cinco:1590, dez:4080 }],['não gosto de atum','nao_como',{ alimentos:['atum'] }],['quero foco no peito','foco',{ grupo:'peito' }],['só tenho halteres','equipamento',{ modo:'halteres' }],['3 refeições por dia','refeicoes',{ quantas:3 }]]) { const r = e(t); assert.equal(r[0]?.op, o, t); assert.deepEqual(r[0].p, p, t); faz(r); }
   assert.deepEqual(e('o joelho melhorou', N.arrumar({ poupar:['joelho','ombro'] }))[0].p, { partes:['ombro'] }); assert.deepEqual(e('bom dia'), []);
 });
 test('calibrar calorias pela balança', () => { assert.equal(A.calibrar(base(), -.45), null); assert.ok(A.calibrar(base(), 0) < 0); assert.ok(A.calibrar(base(), -1.1) > 0); assert.equal(A.calibrar(base(), null), null); });
@@ -204,7 +219,7 @@ test('perfil: números fora do comum são recusados, e a altura em metros é ent
 });
 test('perfil: passa pela prévia, zera o ajuste antigo só na primeira vez e respeita o mínimo', () => {
   const velho = N.arrumar({ kcal:150, prot:190 }), r = faz(op('perfil', pf(['m',80,180,40])), velho); assert.deepEqual([velho.perfil, velho.kcal], [null, 150]); assert.deepEqual([r.c.kcal, r.c.prot], [0, null]); assert.ok(r.avisos.some(a => /volta ao padrão/.test(a)));
-  for (const t of ['Seus dados','Descanso, treino e longão','Proteína por dia']) assert.ok(r.mudou.some(m => m.onde === t), t); assert.ok(r.mudou.some(m => /^Exemplo de porção/.test(m.onde)));
+  for (const t of ['Seus dados','Descanso, treino e corrida longa','Proteína por dia']) assert.ok(r.mudou.some(m => m.onde === t), t); assert.ok(r.mudou.some(m => /^Exemplo de porção/.test(m.onde)));
   const meu = faz([op('calorias', { delta:100 }), op('proteina', { gramas:150 })], r.c).c, n = A.propor(meu, [op('perfil', { kg:76 })], '2027-01-20'); assert.deepEqual([n.c.kcal, n.c.prot, n.c.perfil.kg, n.c.perfil.cm, n.c.perfil.d], [100, 150, 76, 180, '2027-01-20']); assert.ok(n.avisos.some(a => /continua valendo/.test(a)));
   const igual = A.propor(meu, [op('perfil', { kg:80 })], '2027-01-20'); assert.deepEqual(igual.mudou, []); assert.equal(igual.c.perfil.d, HOJE);
   const leve = comPf(['f',52,158,35]).c; assert.throws(() => faz(op('calorias', { delta:-400 }), leve), /mínimo para o seu perfil/);
@@ -265,34 +280,35 @@ test('assistente só propõe, valida o que o modelo manda e devolve erro para el
   globalThis.localStorage ??= { getItem:() => null, setItem() {}, removeItem() {} }; const { perguntar, FERRAMENTAS, Falha } = await import('../app/assistente.js');
   assert.equal(FERRAMENTAS.length, Object.keys(A.OPS).length); const uso = (id, name, input) => ({ type:'tool_use', id, name, input }), vistos = [];
   const api = l => () => ({ beta:{ messages:{ create:async p => { vistos.push(structuredClone(p)); return l.shift(); } } } }), c0 = base(), copia = structuredClone(c0);
-  const r = await perguntar('troca o agachamento', c0, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('a','trocar_exercicio',{ treino:'A', sai:'xx' }), uso('b','apagar_tudo',{}), uso('c','tempo',{ minutos:'30' })] }, { stop_reason:'tool_use', content:[uso('d','trocar_exercicio',{ treino:'A', sai:'agacho', entra:'leg' })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Troquei na proposta.' }] }]));
-  assert.deepEqual(c0, copia); assert.equal(r.ops.length, 1); assert.equal(N.montar(r.c).TREINOS.A.tri[0].ex[0], 'leg'); assert.equal(r.texto, 'Troquei na proposta.');
+  const r = await perguntar('troca o agachamento', c0, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('a','trocar_exercicio',{ treino:'C', sai:'xx' }), uso('b','apagar_tudo',{}), uso('c','tempo',{ minutos:'30' })] }, { stop_reason:'tool_use', content:[uso('d','trocar_exercicio',{ treino:'C', sai:'agacho', entra:'leg' })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Troquei na proposta.' }] }]));
+  assert.deepEqual(c0, copia); assert.equal(r.ops.length, 1); assert.equal(N.montar(r.c).TREINOS.C.tri[1].ex[0], 'leg'); assert.equal(r.texto, 'Troquei na proposta.');
   assert.ok(vistos[1].messages.at(-1).content.every(x => x.type === 'tool_result' && x.is_error)); assert.equal(vistos[0].model, 'claude-opus-5-5'); assert.equal(vistos[0].fallbacks, 'default'); assert.ok(!('temperature' in vistos[0]));
   // O que a pessoa guardou no perfil não sai do aparelho, nem no plano enviado nem na resposta da ferramenta.
   vistos.length = 0; const cp = comPf(['f',67.3,163,47]).c, q = await perguntar('emagreci, estou com 64 quilos', cp, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('e','perfil',{ kg:64 })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Pronto.' }] }])); assert.equal(q.c.perfil.kg, 64); assert.equal(q.c.perfil.cm, 163); assert.ok(!/67,3|67\.3|1,63|163|47 anos/.test(JSON.stringify(vistos)), 'perfil vazou');
   await assert.rejects(perguntar('x', c0, { hoje:HOJE }, [], api([{ stop_reason:'refusal', content:[] }])), Falha);
 });
 test('todos os arquivos do app estão na lista do modo sem internet', async () => {
-  const { readdirSync, readFileSync } = await import('node:fs'), sw = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'); for (const f of readdirSync(new URL('../app/', import.meta.url))) if (/\.(js|css)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f); assert.ok(sw.includes("'vendor/anthropic.js'"));
+  const sw = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'); for (const f of readdirSync(new URL('../app/', import.meta.url))) if (/\.(js|css)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f); assert.ok(sw.includes("'vendor/anthropic.js'"));
 });
 
 // ---------- treino montado no questionário ----------
-const Q = { objetivo:'massa', forca:[1,3,5], corrida:[2,4,6], minutos:45, estilo:'trinca', nivel:'int' }, monta = (x = {}, c = base()) => faz(op('montar_treino', { ...Q, ...x }), c);
+const Q = { objetivo:'massa', forca:[1,3,5], corrida:[2,4,6], minutos:45, estilo:'dupla', nivel:'int' }, monta = (x = {}, c = base()) => faz(op('montar_treino', { ...Q, ...x }), c);
 const DIASF = { 2:[1,4], 3:[1,3,5], 4:[1,2,4,5], 5:[1,2,3,4,5], 6:[0,1,2,3,4,5] };
 test('treino montado: toda combinação cabe no tempo, respeita o formato e volta igual da cópia', () => {
-  for (const objetivo of Object.keys(N.OBJETIVOS)) for (const n of [2,3,4,5,6]) for (const minutos of [30,45,60,75]) for (const estilo of ['trinca','serie']) for (const nivel of ['ini','int','av']) {
+  for (const objetivo of Object.keys(N.OBJETIVOS)) for (const n of [2,3,4,5,6]) for (const minutos of [30,45,60,75]) for (const estilo of ['dupla','serie','trinca']) for (const nivel of ['ini','int','av']) {
     const nome = `${objetivo} ${n}d ${minutos}min ${estilo} ${nivel}`, r = monta({ objetivo, forca:DIASF[n], corrida:[6], minutos, estilo, nivel }), X = N.montar(r.c), L = Object.keys(X.TREINOS), s = N.series(X, r.c);
     assert.deepEqual(L, N.LETRAS.slice(0, n), nome); assert.deepEqual(L.map(t => r.c.dias[t]).sort(), [...DIASF[n]].sort(), nome);
     for (const t of L) { const w = X.TREINOS[t], ex = w.tri.flatMap(x => x.ex);
-      assert.ok(w.tri.length >= 2 && w.min <= minutos + 1, `${nome} ${t}: ${w.min} min`); assert.equal(new Set(ex).size, ex.length, `${nome} ${t} repetido`); assert.ok(!w.extra, nome);
-      assert.ok(w.tri.every(x => x.ex.length === (estilo === 'serie' ? 1 : 3)), `${nome} ${t} formato`); }
+      assert.ok(w.tri.length >= 2 && w.min <= minutos + 1, `${nome} ${t}: ${w.min} min`); assert.equal(new Set(ex).size, ex.length, `${nome} ${t} repetido`); 
+      assert.ok(w.tri.every(x => estilo === 'dupla' ? x.ex.length <= 2 : x.ex.length === (estilo === 'serie' ? 1 : 3)), `${nome} ${t} formato`); assert.ok(!ex.some(e => X.EX[e].aq), nome);
+      if (estilo === 'dupla') for (const x of w.tri) { assert.ok(new Set(x.ex.map(e => X.EX[e].q).filter(q => q !== 'corpo')).size <= 1, `${nome} ${t}: ${x.ex} em seções diferentes`); assert.equal(new Set(x.ex.map(e => X.EX[e].m)).size, x.ex.length, `${nome} ${t}: ${x.ex}`); } }
     for (const m of ['peito','costas','quad']) assert.ok(s[m] >= 3, `${nome}: ${m} ${s[m]}`); for (const m in s) assert.ok(s[m] <= 22, `${nome}: ${m} ${s[m]}`);
     conferirVolta(r.c); assert.ok(r.mudou.some(x => x.onde === 'Formato'), nome);
   }
 });
 test('treino montado: equipamento e dores valem, ou o app explica por que não dá', () => {
   const partes = ['joelho','ombro','lombar','punho'], sub = [...Array(16).keys()].map(i => partes.filter((_, j) => i >> j & 1));
-  for (const equipamento of ['completa','halteres','corpo']) for (const poupar of sub) for (const estilo of ['trinca','serie']) {
+  for (const equipamento of ['completa','halteres','corpo']) for (const poupar of sub) for (const estilo of ['dupla','serie','trinca']) {
     let r; try { r = monta({ equipamento, poupar, estilo }); } catch (e) { assert.ok(e instanceof A.Recusa && /Libere/.test(e.message), e.message); continue; }
     const X = N.montar(r.c); assert.ok(r.c.prog, `${equipamento} ${poupar}`);
     for (const w of Object.values(X.TREINOS)) for (const e of w.tri.flatMap(x => x.ex)) { assert.ok(N.CABE[equipamento].includes(X.EX[e].q), `${e} em ${equipamento}`); assert.ok(!X.EX[e].x.some(p => poupar.includes(p)), `${e} força ${poupar}`); }
@@ -304,18 +320,19 @@ test('treino montado: força só pesa os principais, e o resto do plano continua
   for (const w of Object.values(X.TREINOS)) { const [a, b, ...resto] = w.tri.flatMap(x => x.ex); assert.ok(X.EX[a].r[1] <= 8, a); assert.ok(resto.every(e => !r.c.faixa[e] || [a, b].some(z => Object.values(X.TREINOS).some(v => v.tri.flatMap(x => x.ex).slice(0, 2).includes(e)))), 'só principais'); }
   // trocas, descanso e dias continuam valendo em cima do treino novo
   const t = faz(op('trocar_exercicio', { treino:'B', sai:X.TREINOS.B.tri[0].ex[0] }), r.c); assert.notEqual(N.montar(t.c).TREINOS.B.tri[0].ex[0], X.TREINOS.B.tri[0].ex[0]);
-  assert.equal(N.montar(faz(op('descanso', { treino:'A', trinca:2, segundos:150 }), r.c).c).TREINOS.A.tri[1].desc, 150);
+  assert.equal(N.montar(faz(op('descanso', { treino:'A', bloco:2, segundos:150 }), r.c).c).TREINOS.A.tri[1].desc, 150);
   assert.throws(() => faz(op('semana', { forca:[1,3,5] }), r.c), /4 dias de musculação/); assert.deepEqual(Object.keys(N.montar(faz(op('semana', { forca:[0,2,3,6] }), r.c).c).TREINOS), ['A','B','C','D']);
   // voltar ao original tira o treino montado e as letras que sobraram
-  const o = faz(op('original', { parte:'treino' }), monta({ forca:DIASF[6] }).c).c; assert.equal(o.prog, null); assert.deepEqual([o.dias.E, o.dias.F], [null, null]); assert.equal(N.montar(o).TREINOS.A.tri.length, 3);
+  const o = faz(op('original', { parte:'treino' }), monta({ forca:DIASF[6] }).c).c; assert.equal(o.prog, null); assert.deepEqual([o.dias.D, o.dias.E, o.dias.F], [null, null, null]); assert.deepEqual([o.dias.A, o.dias.B, o.dias.C], [1, 2, 4], 'a musculação volta para os dias do plano'); assert.equal(N.montar(o).TREINOS.A.tri.length, 4);
   // texto livre e assistente enxergam as letras novas
   const seis = monta({ forca:DIASF[6], estilo:'serie', minutos:60 }).c, F = N.montar(seis).TREINOS.F.tri[0].ex[0];
   assert.deepEqual(A.entender(`troca o ${N.montar(seis).EX[F].n.toLowerCase()} no treino f`, seis), [op('trocar_exercicio', { treino:'F', sai:F })]);
 });
-test('treino montado: dias novos na agenda e só A e B na semana da prova', () => {
-  const c = monta({ forca:DIASF[6], corrida:[6] }).c, sem = d => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(d, k), c.prova, c.dias, c.dfixo).treino);
-  assert.deepEqual(sem('2026-12-28').filter(Boolean).sort(), ['A','B','C','D','E','F']);
-  assert.ok(sem(R.segunda(c.prova)).slice(0, R.diff(R.segunda(c.prova), c.prova) + 1).filter(Boolean).every(t => t <= 'B'));
+test('treino montado: dias novos na agenda e pares como formato padrão', () => {
+  const c = monta({ forca:DIASF[6], corrida:[6] }).c, sem = d => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(d, k), I, c.dias).treino);
+  assert.deepEqual(sem('2027-01-11').filter(Boolean).sort(), ['A','B','C','D','E','F']);
+  const { estilo, ...semEstilo } = Q; assert.equal(faz(op('montar_treino', semEstilo)).c.prog.estilo, 'dupla', 'sem escolher, nunca são trincas');
+  assert.ok(Object.values(monta({ minutos:60 }).c.prog.T).some(w => w.tri.some(x => x.ex.length === 2)));
 });
 test('treino montado: cópia estragada não entra', () => {
   const bom = monta().c.prog;
@@ -335,4 +352,79 @@ test('aviso de troca: carga parada na maioria dos exercícios', () => {
   assert.equal(R.estagnou(parado, exs, '2026-12-21'), true); assert.equal(R.estagnou(subiu, exs, '2026-12-21'), false);
   assert.equal(R.estagnou(parado.slice(0, 6), exs, '2026-12-21'), false, 'poucos exercícios não decidem');
   assert.equal(R.estagnou([...subiu.slice(0, 4), ...parado.slice(4)], exs, '2026-12-21'), true, '3 de 5 parados já conta');
+});
+
+// ---------- dados de versões antigas ----------
+// Cópia gerada pelo código da raia-7, com pessoa e números inventados: tem prova, treino montado em trincas, exercício cadastrado,
+// registros nas letras D e E e trocas de exercício.
+const antiga = () => JSON.parse(readFileSync(new URL('./copia-raia7.json', import.meta.url), 'utf8')), DIA = '2026-12-28';
+test('cópia da versão antiga abre inteira e entra no plano novo', () => {
+  const x = antiga(), S = K.validar(x, DIA); for (const k of ['pesos','cinturas','treinos','corridas','dias','opc','backup','visto']) assert.deepEqual(S[k], x[k], k);
+  assert.deepEqual(S.treinos.map(t => t.t), ['A','B','D','A','E']); const E = N.montar(S.cfg).EX; for (const t of S.treinos) for (const y of t.log) assert.ok(E[y.ex].n, y.ex);
+  assert.deepEqual(S.cfg.dias, N.PADRAO.dias); assert.equal(S.cfg.inicio, I); assert.ok(!('prova' in S.cfg)); assert.equal(S.cfg.prog, null); assert.deepEqual([S.cfg.slots, S.cfg.faixa, S.cfg.desc], [{}, {}, {}]);
+  // O que é da pessoa continua: perfil, comida, horários, tempos de corrida e exercício cadastrado.
+  for (const k of ['perfil','plano','kcal','prot','refs','fora','itens','alim','pratos','sup','marca','volume','poupar','equip','ex']) assert.deepEqual(S.cfg[k], N.arrumar(x.cfg)[k], k); assert.equal(S.cfg.perfil.kg, x.cfg.perfil.kg); assert.deepEqual(S.cfg.fora, ['atum']);
+  assert.equal(S.cfg.horas.treino, 750); assert.equal(S.cfg.horas.longao, 480, 'a longa passa para as 8h');
+  // Salvar de novo e abrir de novo não muda nada.
+  assert.deepEqual(K.validar(JSON.parse(JSON.stringify(S)), DIA), S);
+});
+test('treino montado na versão antiga continua no desfazer, com os dias dele', () => {
+  const x = antiga(), S = K.validar(x, DIA), h = S.hist[0]; assert.equal(h.txt, 'Plano novo de 6 semanas');
+  assert.deepEqual(Object.keys(h.antes.prog.T), Object.keys(x.cfg.prog.T)); assert.deepEqual(h.antes.prog.T.A.tri.map(t => t.ex), x.cfg.prog.T.A.tri.map(t => t.ex)); assert.deepEqual([h.antes.dias.A, h.antes.dias.D], [x.cfg.dias.A, x.cfg.dias.D]);
+  // Cada Desfazer que sobrou muda alguma coisa de verdade, e o que era de comida e perfil continua lá.
+  for (const s of [S, K.migrar({ ...structuredClone(K.VAZIO), ...structuredClone(x), cfg:{ ...x.cfg, prog:null } }, DIA)]) { let c = s.cfg; for (const z of s.hist) { assert.ok(A.comparar(c, z.antes).length, `desfazer "${z.txt}" não muda nada`); c = z.antes; } assert.ok(s.hist.some(z => z.txt === 'Vários') && s.hist.some(z => z.txt === 'Seus dados')); assert.ok(!s.hist.some(z => /Agachamento livre/.test(z.txt)), 'troca de exercício do treino antigo sai do desfazer'); }
+});
+test('cópias das primeiras versões, sem os ajustes juntos, também abrem', () => {
+  const { cfg, hist, ...x } = antiga(); x.treinos = x.treinos.slice(0, 2); const S = K.validar({ ...x, prova:'2027-01-30', longo:0, plano:'mediana' }, DIA); assert.deepEqual([S.cfg.dias.g, S.cfg.plano, S.cfg.inicio], [0, 'mediana', I]); assert.ok(!('longo' in S) && !('prova' in S) && !('plano' in S));
+});
+test('quem abre pela primeira vez entra no plano novo, e cópia estragada é recusada', () => {
+  const S = K.migrar(structuredClone(K.VAZIO), '2027-03-02'); assert.equal(S.cfg.inicio, '2027-03-01'); assert.deepEqual(S.hist, []); assert.equal(S.cfg.prog, null);
+  for (const x of [null, {}, { v:2 }, { v:1 }, { ...antiga(), treinos:'x' }, { ...antiga(), treinos:[{ ...antiga().treinos[0], t:'Z' }] }, { ...antiga(), treinos:[{ ...antiga().treinos[0], log:[{ ex:'nada', reps:1, kg:null }] }] }, { ...antiga(), pesos:[{ d:'<b>', kg:1 }] }]) assert.throws(() => K.validar(x, DIA));
+  const z = K.validar({ ...antiga(), sinais:[{ d:'2027-01-01', sono:400, fc:'<b>', x:1, vs:'BALANCED' }, { d:'x' }, null], garmin:'x' }, DIA); assert.deepEqual([z.sinais, z.garmin], [[{ d:'2027-01-01', sono:400, vs:'BALANCED' }], null]);
+});
+test('todo exercício e toda letra que já existiram continuam no catálogo', () => {
+  for (const e of 'agacho hack leg bulgaro stiff flexora pelvica panturr panturrleg supreto suphalt supinc supincmaq supmaq flexao cross voador rempeito serrote rembaixa puxada puxneutra barra desenv desenvmaq lateral latpolia face crucinv roscapol roscahal tricorda trifran prancha deadbug abpolia elevperna caixa goblet afundo extensora isoquad agmochila ponte desliza panturruni flexpes reminv pike latgarrafa ychao martelo rosmochila flexfech triban pranchalat'.split(' ')) assert.ok(B.EX[e], e);
+  assert.deepEqual(N.LETRAS, ['A','B','C','D','E','F']);
+});
+
+// ---------- Garmin: respostas inventadas, com os campos da documentação oficial ----------
+const ATIV = [
+  { activityId:1, activityName:'Corrida "leve" [1]', activityType:{ typeId:1, typeKey:'running' }, startTimeLocal:'2027-01-11 19:02:10', distance:5021.4, duration:2230.5, movingDuration:2210.2, averageHR:143.4, maxHR:161 },
+  { activityId:2, activityType:{ typeKey:'treadmill_running' }, startTimeLocal:'2027-01-13 19:00:00', distance:6010, duration:2400, movingDuration:0, averageHR:158, maxHR:176 },
+  { activityId:3, activityType:{ typeKey:'strength_training' }, startTimeLocal:'2027-01-12 12:31:00', distance:0, duration:2640, averageHR:112, maxHR:140 },
+  { activityId:4, activityType:{ typeKey:'walking' }, startTimeLocal:'2027-01-10 10:00:00', distance:3000, duration:2400 }, { activityId:5, activityType:{ typeKey:'running' }, startTimeLocal:'2027-01-09 10:00:00', distance:300, duration:100 } ];
+const SONO = [{ calendarDate:'2027-01-12', sleepTimeSeconds:26400 }, { calendarDate:'2027-01-13', sleepTimeSeconds:18600 }], VFC = { userProfilePk:9, hrvSummaries:[{ calendarDate:'2027-01-13', weeklyAvg:45, lastNightAvg:38, status:'BALANCED', baseline:{ lowUpper:38, balancedLow:41, balancedUpper:60 } }] };
+const RESUMO = { data:[{ calendarDate:'2027-01-12', heartRate:{ restingValue:53, maxValue:170 } }, { calendarDate:'2027-01-13', heartRate:{ restingValue:59 } }] };
+test('Garmin: lê corridas, musculação, sono e coração do texto colado', () => {
+  const txt = [ATIV, SONO, VFC, RESUMO].map(x => JSON.stringify(x)).join('\n'), g = G.lerGarmin(txt);
+  assert.deepEqual(g.corridas.map(c => [c.d, c.km, c.seg, c.fc, c.fcmax]), [['2027-01-11',5.02,2210,143,161],['2027-01-13',6.01,2400,158,176]]); assert.deepEqual(g.forca.map(f => [f.d, f.fc, f.fim-f.ini]), [['2027-01-12',112,2640e3]]); assert.equal(g.atividades, 5); assert.equal(g.erro, null);
+  assert.deepEqual(g.sinais, [{ d:'2027-01-12', sono:440, fc:53 }, { d:'2027-01-13', sono:310, vfc:38, vmin:41, vs:'BALANCED', fc:59 }]);
+  // Com título entre as respostas, uma lista só, ou texto cortado no meio: aproveita o que veio inteiro.
+  assert.equal(G.lerGarmin(`Atividades:\n${JSON.stringify(ATIV)}\nSono [ontem]:\n${JSON.stringify(SONO)}`).sinais.length, 2); assert.equal(G.lerGarmin(JSON.stringify({ a:[ATIV, SONO] })).corridas.length, 2);
+  assert.equal(G.lerGarmin(JSON.stringify(ATIV).slice(0, 700)).corridas.length, 2, 'texto cortado'); assert.equal(G.lerGarmin(txt+txt).corridas.length, 2, 'colado duas vezes');
+  // A mesma conferência do app Saúde: não duplica e só marca o que é novo.
+  const r = H.cruzar(g, { corridas:[{ d:'2027-01-11', km:5, seg:2200 }], treinos:[] }, () => 'B'); assert.deepEqual(r.corridas.map(c => [c.d, c.marcar]), [['2027-01-13', true], ['2027-01-11', false]]); assert.deepEqual(r.treinos.map(t => [t.t, t.novo]), [['B', true]]);
+});
+test('Garmin: resposta vazia, de erro ou estranha não quebra nem inventa dado', () => {
+  for (const t of ['', 'oi', '[', '{{{', '[]', '{}', 'null', '[1,2,"a"]', JSON.stringify([{ activityType:null, startTimeLocal:'x' }, { calendarDate:'<b>', sleepTimeSeconds:100 }, { calendarDate:'2027-01-01', sleepTimeSeconds:null }, { calendarDate:'2027-01-01', lastNightAvg:'9', heartRate:null }])]) { const g = G.lerGarmin(t); assert.deepEqual([g.corridas, g.forca, g.sinais], [[], [], []], t); }
+  const meio = G.lerGarmin(`${JSON.stringify(ATIV)}\n{"status":429,"message":"Too Many Requests"}`); assert.deepEqual([meio.corridas.length, meio.falhas], [2, 1], 'erro no meio não some'); assert.equal(G.lerGarmin(JSON.stringify(VFC)+JSON.stringify(RESUMO)).falhas, 0);
+  assert.equal(G.lerGarmin('{"status":401,"message":"Unauthorized"}').erro, 'chave'); assert.equal(G.lerGarmin('429 Too Many Requests').erro, 'limite');
+  assert.deepEqual(G.juntarSinais([{ d:'2027-01-01', sono:400, fc:50 }], [{ d:'2027-01-01', sono:410 }, { d:'2026-12-31', fc:51 }]), [{ d:'2026-12-31', fc:51 }, { d:'2027-01-01', sono:410, fc:50 }]);
+  assert.equal(G.juntarSinais([], Array.from({ length:90 }, (_, i) => ({ d:R.somaDias('2027-01-01', i), fc:50 }))).length, 60);
+});
+test('sinais do corpo: um mantém, dois aliviam, três pedem descanso, e sem dado nada muda', () => {
+  const dias = Array.from({ length:10 }, (_, i) => ({ d:R.somaDias('2027-01-03', i), fc:53 })), h = '2027-01-13', z = x => R.sinais([...dias, { d:h, ...x }], h);
+  assert.equal(R.sinais([], h), null); assert.equal(R.sinais(dias, h), null, 'dado de ontem não vale para hoje'); assert.equal(R.sinais([{ d:h }], h), null);
+  assert.deepEqual([z({ sono:440, fc:53, vfc:48, vmin:41, vs:'BALANCED' }), z({ sono:310, fc:53 }), z({ sono:310, fc:59 }), z({ sono:310, fc:59, vfc:38, vmin:41 }), z({ vs:'LOW', vfc:30 })].map(x => x.n), [0,1,2,3,1]);
+  assert.equal(z({ sono:360, fc:57 }).n, 0, 'no limite não conta'); assert.equal(R.sinais([{ d:'2027-01-12', fc:50 }, { d:h, fc:70 }], h).n, 0, 'com menos de 5 dias ainda não há normal');
+  const q = R.aliviar(R.agenda(h, I).corrida); assert.deepEqual([q.n, q.km, q.r, q.aliviada], ['Corrida leve', 4, 'leve', true]); const l = R.agenda('2027-01-11', I).corrida; assert.equal(R.aliviar(l), l); assert.equal(R.aliviar(null), null);
+});
+test('evolução: fôlego com o mesmo batimento e carga do começo ao fim', () => {
+  const c = (d, km, seg, fc) => ({ d, km, seg, fc }), f = R.folego([c('2027-01-04',5,2250,150), c('2027-01-06',6,2000,165), c('2027-01-11',5,2200,150), c('2027-01-18',5,2200,140), c('2027-01-19',5,2200)], 410); assert.equal(f.bpm, 150); assert.deepEqual(f.pts.map(p => p.y), [450, 440, 411]); assert.equal(R.folego([c('2027-01-04',5,2250,150)], 410), null);
+  const t = (d, kg) => ({ d, log:[{ ex:'agacho', kg, reps:6 }, { ex:'agacho', kg:kg-5, reps:6 }] }); assert.deepEqual(R.cargas([t('2026-10-01', 40), t('2027-01-07', 70), t('2027-01-14', 75), t('2027-01-21', 80)], ['agacho','leg'], '2027-01-22'), [{ e:'agacho', a:70, b:80 }]);
+});
+test('nome novo em todo lugar que a pessoa vê, chaves antigas no armazenamento', () => {
+  const ler = f => readFileSync(new URL('../app/'+f, import.meta.url), 'utf8'), m = JSON.parse(ler('manifest.webmanifest')); assert.deepEqual([m.name, m.short_name], ['Treino Híbrido', 'Híbrido']);
+  assert.match(ler('index.html'), /<title>Treino Híbrido<\/title>[\s\S]*apple-mobile-web-app-title" content="Híbrido"/); assert.match(ler('telas.js'), /'raia\.v1'/);
+  for (const f of readdirSync(new URL('../app/', import.meta.url)).filter(f => /\.(js|html|css|webmanifest)$/.test(f))) assert.ok(!/Raia/.test(ler(f)), `nome antigo em ${f}`);
 });

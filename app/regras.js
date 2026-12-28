@@ -1,5 +1,5 @@
 // Regras puras (sem tela), testadas em ferramentas/testes.mjs
-import { SEMANAS, ZERO, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, LETRAS, voltas } from './plano.js';
+import { SEMANAS, ZERO, MANUTENCAO, EX, PLANOS, ALIMENTOS, METAS, CARDAPIO, PADRAO, LETRAS, CORRIDAS, voltas } from './plano.js';
 
 const DIA = 864e5;
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -8,30 +8,52 @@ export const somaDias = (s, n) => { const d = data(s); d.setDate(d.getDate()+n);
 export const diff = (a, b) => Math.round((data(b) - data(a)) / DIA);
 export const segunda = s => somaDias(s, -((data(s).getDay()+6)%7));
 
-export function semanaDoPlano(dia, prova) {
-  const n = SEMANAS.length, w = n - diff(segunda(dia), segunda(prova)) / 7;
-  if (dia > prova || w > n) return { w: n+1, rotulo:'Manutenção', ...MANUTENCAO };
-  if (w < 1) return { w: 0, rotulo:'Semana zero', ...ZERO };
+// Semana do bloco. inicio: segunda em que o bloco começa. w vai de 1 a 6; 0 é antes de começar e 7, depois de terminar.
+export function semanaDoPlano(dia, inicio) {
+  const n = SEMANAS.length, w = Math.round(diff(segunda(inicio), segunda(dia))/7) + 1;
+  if (w < 1) return { w:0, rotulo:'Antes do bloco', ...ZERO };
+  if (w > n) return { w:n+1, rotulo:'Entre blocos', ...MANUTENCAO };
   return { w, rotulo:`Semana ${w} de ${n}`, ...SEMANAS[w-1] };
 }
-// O que cai em cada dia. D: dia da semana de cada treino (A a F) e corrida (q tiros, l leve, g longão); null = não tem.
-export function agenda(dia, prova, D = PADRAO.dias, dfixo = false) {
-  const s = semanaDoPlano(dia, prova), dow = data(dia).getDay(), semanaProva = s.w === SEMANAS.length, falta = diff(dia, prova);
-  const a = { treino:null, corrida:null, extra:false, semana:s };
-  if (dia === prova) { a.corrida = { tipo:'prova', n:'Prova', km:s.g.km, r:'prova' }; return a; }
-  // Na semana da prova só há os treinos A e B, sem longão, e nada pesado nos 2 dias anteriores.
-  const vespera = semanaProva && falta > 0 && falta <= 2;
-  for (const t of LETRAS) if (D[t] === dow && !(semanaProva && (t > 'B' || vespera))) { if (t === 'D' && !dfixo) a.extra = true; else a.treino = t; }
-  if (s.l && D.l === dow && !(semanaProva && falta === 1)) a.corrida = { tipo:'l', n:'Corrida leve', km:s.l.km, r:'leve', x:s.l.x };
-  if (s.q && D.q === dow && !vespera) a.corrida = { tipo:'q', ...s.q };
-  if (D.g === dow && !semanaProva) a.corrida = { tipo:'g', n:'Longão', km:s.g.km, r:'leve', x:s.g.x };
+// O que cai em cada dia. D: dia da semana de cada treino (A a F) e corrida (l leve, q forte, x coringa, g longa); null = não tem.
+export function agenda(dia, inicio, D = PADRAO.dias) {
+  const s = semanaDoPlano(dia, inicio), dow = data(dia).getDay(), a = { treino:null, corrida:null, semana:s };
+  for (const t of LETRAS) if (D[t] === dow) a.treino = t;
+  if (s.x && D.x === dow) a.corrida = { tipo:'x', n:CORRIDAS.x, r:'leve', km:s.x.km };
+  if (s.l && D.l === dow) a.corrida = { tipo:'l', n:CORRIDAS.l, r:'leve', km:s.l.km };
+  if (s.q && D.q === dow) a.corrida = s.q.r === 'leve' ? { tipo:'l', n:CORRIDAS.l, r:'leve', km:s.q.km } : { tipo:'q', ...s.q, n:CORRIDAS.q, txt:s.q.n }; // na semana 6 ela é leve
+  if (s.g && D.g === dow) a.corrida = s.g.teste ? { tipo:'t', n:'Teste de 5 km', r:'teste', km:s.g.km } : { tipo:'g', n:CORRIDAS.g, r:'leve', km:s.g.km };
   return a;
 }
-export function perfilDieta(plano, ag) {
-  if (plano !== 'ideal') return plano;
-  if (ag.corrida && (ag.corrida.tipo === 'g' || ag.corrida.tipo === 'prova')) return 'longo';
-  return ag.treino || ag.corrida ? 'treino' : 'descanso';
+// Qual sessão da semana cada corrida registrada cumpre. Primeiro vale a do mesmo dia; o que sobrar vai para a sessão
+// livre de distância mais parecida, porque correr na terça a leve de segunda também conta. A coringa é a última a receber.
+export function casar(sessoes, feitas) {
+  const r = new Map(), sobra = [];
+  for (const c of feitas) { const s = sessoes.find(x => x.d === c.d && !r.has(x)); if (s) r.set(s, c); else sobra.push(c); }
+  for (const c of sobra) { const l = sessoes.filter(x => !r.has(x)); if (!l.length) break; const nota = x => Math.abs(x.km - c.km) + (x.tipo === 'x' ? 100 : 0); r.set(l.reduce((a, b) => nota(b) < nota(a) ? b : a), c); }
+  return r;
 }
+// A coringa só muda a comida do dia quando foi corrida de verdade.
+export function perfilDieta(plano, ag, correu = false) {
+  if (plano !== 'ideal') return plano;
+  if (ag.corrida?.tipo === 'g') return 'longo';
+  return ag.treino || (ag.corrida && (ag.corrida.tipo !== 'x' || correu)) ? 'treino' : 'descanso';
+}
+
+// ---------- sinais do corpo, trazidos do relógio ----------
+// lista: [{ d, sono (minutos), fc (repouso), vfc (média da noite), vmin (menor valor normal, segundo a Garmin), vs (situação dela) }]. Três sinais contam: sono abaixo de 6 h,
+// repouso 5 bpm acima do seu normal e variação do coração abaixo do normal. Um mantém o treino, dois aliviam, três pedem descanso.
+export function sinais(lista, hoje) {
+  const x = lista.find(y => y.d === hoje); if (!x || (x.sono == null && x.fc == null && x.vfc == null)) return null;
+  const antes = lista.filter(y => y.fc && y.d < hoje && diff(y.d, hoje) <= 28).map(y => y.fc).sort((a, b) => a-b), normal = antes.length >= 5 ? antes[Math.floor(antes.length/2)] : null;
+  const baixa = ['LOW','POOR'].includes(x.vs) || !!(x.vfc && x.vmin && x.vfc < x.vmin), m = [];
+  if (x.sono != null && x.sono < 360) m.push('você dormiu menos de 6 horas');
+  if (normal && x.fc >= normal + 5) m.push('o coração em repouso está acima do seu normal');
+  if (baixa) m.push('a variação do coração está abaixo do seu normal');
+  return { ...x, normal, n:m.length, motivos:m, situacao:baixa ? 'baixa' : x.vs === 'BALANCED' || (x.vfc && x.vmin) ? 'normal' : null };
+}
+// Corrida de hoje com o corpo cansado: a forte, a longa e o teste viram uma leve de 4 km, ou menos, se o plano já pedia menos.
+export const aliviar = c => c && ['q','g','t'].includes(c.tipo) && c.r !== undefined ? { ...c, n:CORRIDAS.l, r:'leve', km:Math.min(4, c.km), txt:null, meio:null, aliviada:true } : c;
 export function refeicao(ref, id, perfil) {
   const l = CARDAPIO[ref] || [], o = l.find(x => x.id === id) || l[0] || { id:'', n:'', i:[], q:{ [perfil]:[] } }, q = o.q[perfil], t = [0,0,0,0];
   const itens = o.i.map((a, k) => { ALIMENTOS[a].v.forEach((x, j) => t[j] += x*q[k]/100); return { a, g:q[k], n:ALIMENTOS[a].n, m:medida(a, q[k]) }; }).filter(x => x.g > 0);
@@ -53,7 +75,7 @@ export const tempo = s => { s = Math.round(s); const h = Math.floor(s/3600), m =
 export const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
 export const lerNum = s => { const n = parseFloat(String(s).replace(/\./g, (m, i, t) => t.includes(',') ? '' : '.').replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
-// Posição da sessão a partir de quantas séries já foram feitas. Cada volta tem uma raia por exercício do bloco (1 a 3);
+// Posição da sessão a partir de quantas séries já foram feitas. Cada volta passa uma vez por exercício do bloco (1 a 3);
 // um bloco pode ter volta a mais ou a menos.
 export function posicao(feitas, tri, v) {
   const n = tri.map(x => voltas(x, v)), k = tri.map(x => x.ex.length), total = n.reduce((a, b, i) => a+b*k[i], 0); if (feitas >= total) return { fim:true, total };
@@ -103,4 +125,18 @@ export function estagnou(treinos, exs, hoje) {
   const ini = somaDias(hoje, -21), antes = somaDias(hoje, -42), melhor = (e, a, b) => Math.max(0, ...treinos.filter(t => t.d >= a && t.d < b).flatMap(t => t.log.filter(x => x.ex === e && x.reps > 0).map(x => x.kg ? x.kg*(1 + x.reps/30) : x.reps)));
   const l = [...new Set(exs)].map(e => [melhor(e, antes, ini), melhor(e, ini, somaDias(hoje, 1))]).filter(([a, b]) => a && b), parados = l.filter(([a, b]) => b <= a*1.005).length;
   return l.length >= 4 && parados >= l.length*.6;
+}
+
+// Fôlego: ritmo das corridas leves como se todas tivessem o mesmo batimento, o do meio da lista. É uma conta aproximada:
+// supõe que ritmo e batimento sobem juntos. Fica de fora a corrida mais rápida que a faixa leve.
+export function folego(corridas, limite) {
+  const l = corridas.filter(c => c.fc && c.km >= 2 && c.seg/c.km >= limite); if (l.length < 2) return null;
+  const bpm = Math.round([...l].sort((a, b) => a.fc-b.fc)[Math.floor(l.length/2)].fc);
+  return { bpm, pts:l.map(c => ({ d:c.d, y:Math.round(c.seg/c.km*c.fc/bpm) })) };
+}
+// Carga de cada exercício no começo e no fim do período: a maior da primeira e a maior da última vez.
+export function cargas(treinos, exs, hoje, dias = 56) {
+  const de = somaDias(hoje, -dias), l = [];
+  for (const e of new Set(exs)) { const v = treinos.filter(t => t.d >= de && t.log.some(x => x.ex === e && x.kg && x.reps)).map(t => Math.max(...t.log.filter(x => x.ex === e && x.reps).map(x => x.kg || 0))); if (v.length > 1) l.push({ e, a:v[0], b:v.at(-1) }); }
+  return l;
 }

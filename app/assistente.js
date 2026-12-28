@@ -18,14 +18,14 @@ export const FERRAMENTAS = Object.entries(OPS).map(([name, o]) => {
   return { name, description:o.d, input_schema:{ type:'object', properties, required, additionalProperties:false } };
 });
 
-const SISTEMA = `Você é o assistente de ajustes do Raia, um app de treino em trincas (três exercícios seguidos, sem descanso entre eles), corrida e dieta. A pessoa escreve o que quer mudar e você traduz em chamadas de ferramenta.
+const SISTEMA = `Você é o assistente de ajustes do Treino Híbrido, um app que junta musculação, corrida e dieta para perder gordura mantendo músculo e evoluir na corrida. O plano é um bloco de 6 semanas, sem prova: musculação A (perna, um lado de cada vez), B (superiores) e C (perna pesada), corrida leve, forte e longa e uma corrida coringa opcional. Os exercícios vêm em blocos de 1 ou 2 na mesma seção da academia. A pessoa escreve o que quer mudar e você traduz em chamadas de ferramenta.
 
 Como trabalhar:
 - Use as ferramentas para toda mudança. O app confere as regras, recalcula o resto e mostra antes e depois; a pessoa decide se aplica. Você só propõe, então não diga que a mudança já foi feita.
 - Faça só o que foi pedido. Se a ferramenta devolver um aviso que pesa, conte em uma frase. Se ela recusar, tente outra saída dentro do mesmo pedido ou explique o motivo.
 - Se faltar uma informação que muda o resultado, pergunte em uma frase em vez de adivinhar. Se o pedido for uma pergunta sobre o plano, responda sem usar ferramenta.
 - Mantenha nas listas completas (poupar, nao_como) o que já estava marcado, a menos que a pessoa peça para tirar.
-- Em uma trinca, os três exercícios devem trabalhar músculos diferentes. Tiros e longão não devem cair em dias seguidos nem no dia do treino de perna pesado.
+- Os dois exercícios de um bloco devem trabalhar músculos diferentes e ficar na mesma seção da academia. Não proponha trincas. A corrida forte e a longa não devem cair em dias seguidos nem no dia seguinte à perna pesada.
 - Dor: use poupar. Dor forte, inchaço, dor no peito, tontura ou falta de ar: diga para parar e procurar atendimento, sem propor treino.
 - Se o contexto disser que a dieta está sem conta, não fale de calorias, gramas, cortes nem suplementos: sugira um nutricionista.
 - Não passe de 400 kcal de corte além da dieta, não indique remédios nem hormônios e não faça diagnóstico.
@@ -35,13 +35,13 @@ Responda em português do Brasil, em até três frases simples, sem listas, sem 
 export function contexto(c, extra = {}) {
   const X = P.montar(c), ids = l => l.map(([k, x]) => `${k}=${x.n}`).join('; ');
   return [`Hoje: ${extra.hoje}, ${P.DIAS[new Date(extra.hoje+'T12:00').getDay()].toLowerCase()}. ${extra.semana || ''}`,
-    `Formato do treino de força: ${c.prog ? `montado no questionário (${c.prog.estilo === 'serie' ? 'séries tradicionais' : 'trincas'}, objetivo ${c.prog.obj}, ${c.prog.min} min, nível ${c.prog.nivel})` : 'trincas do plano original'}`,
-    ...Object.keys(X.TREINOS).map(t => `Treino ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `${P.bloco(x).toLowerCase()} ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} voltas, ${x.desc}s`).join(' | ')}`),
-    `Dias (0 domingo a 6 sábado): ${JSON.stringify(c.dias)}; treino D ${c.prog || c.dfixo ? 'fixo' : 'opcional'}`,
+    `Formato do treino de força: ${c.prog ? `montado no questionário (${P.ESTILOS[c.prog.estilo].toLowerCase()}, objetivo ${c.prog.obj}, ${c.prog.min} min, nível ${c.prog.nivel})` : 'plano de 6 semanas, em pares na mesma seção'}`,
+    ...Object.keys(X.TREINOS).map(t => `Musculação ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `bloco ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} séries, ${x.desc}s`).join(' | ')}`),
+    `Dias (0 domingo a 6 sábado; l leve, q forte, x coringa opcional, g longa): ${JSON.stringify(c.dias)}`,
     `Séries por músculo na semana: ${Object.entries(P.series(X, c)).map(([k, v]) => `${k} ${v}`).join(', ')}`,
     `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
-    `Prova: ${c.km} km em ${c.prova}. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,
-    `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Plano de corrida de ${X.SEMANAS.length} semanas, km por semana: ${X.SEMANAS.map(P.kmSemana).join(', ')}`,
+    `Bloco de ${X.SEMANAS.length} semanas começando em ${c.inicio}, com teste de 5 km na última. Tempos atuais em segundos: ${JSON.stringify(c.marca)}. Volume: ${c.volume}%`,
+    `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Km por semana, sem a coringa: ${X.SEMANAS.map(P.kmSemana).join(', ')}`,
     P.semConta(c.perfil) ? `Dieta: sem conta de calorias nem gramas para esta pessoa. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}` : `Dieta: ${c.plano}, perfil ${c.perfil ? 'preenchido' : 'não preenchido, metas de exemplo'}, ajuste ${c.kcal} kcal, metas ${Object.entries(X.METAS).map(([k, m]) => `${k} ${m.kcal} kcal ${m.p} g prot`).join('; ')}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,
     `Horários: ${Object.entries(c.horas).map(([k, v]) => `${k} ${hora(v)}`).join(', ')}`,
     `Pratos: ${X.REFS.map(r => `${r}: ${X.CARDAPIO[r].map(o => `${o.id}=${o.n} (${o.i.join(',')})`).join('; ')}`).join(' || ')}`,
