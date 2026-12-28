@@ -123,12 +123,32 @@ test('semana: melhor ordem para os dias escolhidos', () => {
     if (k.length > 1) assert.ok(d.g === 6 || d.g === 0); assert.ok(d.x === null || (!k.includes(d.x) && (d.x+1)%7 !== d.q), `coringa em ${d.x}`); if (f.length === 2) assert.equal(d.A, null, 'com 2 dias ficam superiores e perna pesada');
     for (let i = 0; i < 60; i++) R.agenda(R.somaDias(HOJE, i), I, d);
   }
-  recusa('semana', { forca:[1], corrida:[6] }, /2 ou 3/); recusa('semana', { forca:[1,2,4,5], corrida:[6] }, /Montar meu treino/); recusa('semana', { forca:[1,3], corrida:[] }, /1 a 3/);
+  recusa('semana', { forca:[1], corrida:[6] }, /2 a 5/); recusa('semana', { forca:[1,2,3,4,5,6], corrida:[0] }, /Montar meu treino/); recusa('semana', { forca:[1,3], corrida:[] }, /1 a 3/);
   assert.equal(faz(op('semana', { forca:[1,2,4], corrida:[1,3,6], coringa:false })).c.dias.x, null);
   const m = faz(op('mover', { item:'g', dia:3 })).c.dias; assert.deepEqual([m.g, m.q], [3, 6]);
   const dom = faz(op('mover', { item:'g', dia:0 })); assert.deepEqual([dom.c.dias.g, dom.c.dias.x], [0, 5]); assert.deepEqual(dom.avisos, []); assert.deepEqual(dom.mudou.map(x => x.onde), ['Sábado','Domingo']);
   assert.throws(() => faz([op('semana', { forca:[1,2,4], corrida:[3,6], coringa:false }), op('mover', { item:'x', dia:3 })]), /já tem outra/);
   assert.ok(faz(op('mover', { item:'C', dia:5 })).avisos.some(a => /véspera da corrida longa/.test(a)));
+});
+test('quarto e quinto dias somam só superiores, sem tocar em A, B, C nem nas corridas', () => {
+  const r = faz(op('semana', { forca:[1,2,3,4,5], corrida:[1,3,6] })), X = N.montar(r.c), Y = N.montar(base()), PERNA = ['quad','post','glut','pant','canela'];
+  assert.deepEqual(r.c.dias, { A:1, B:2, C:4, D:3, E:5, F:null, l:1, q:3, x:5, g:6 }, 'domingo continua livre'); assert.deepEqual(r.avisos, []); assert.deepEqual(X.SEMANAS, Y.SEMANAS);
+  for (const t of 'ABC') assert.deepEqual(X.TREINOS[t], Y.TREINOS[t]); assert.deepEqual(r.mudou.map(x => x.onde), ['Musculação D','Musculação E','Quarta','Sexta']);
+  const a = N.series(Y, base()), b = N.series(X, r.c); for (const m of PERNA) assert.equal(b[m], a[m], m); for (const m of ['ombro','ombrot','bic','tri','abd']) assert.ok(b[m] >= 7 && b[m] <= 20 && b[m] > a[m], `${m} ${b[m]}`);
+  for (const t of 'DE') { const w = X.TREINOS[t]; assert.ok(Math.abs(N.duracao(w.tri) - w.min) <= 1.5 && w.min <= 35, t); for (const x of w.tri) { assert.equal(x.ex.length, 2); assert.equal(new Set(x.ex.map(e => X.EX[e].m)).size, 2); assert.ok(new Set(x.ex.map(e => X.EX[e].q).filter(q => q !== 'corpo')).size <= 1, x.n); for (const e of x.ex) assert.ok(!PERNA.includes(X.EX[e].m) && !X.EX[e].s.some(m => PERNA.includes(m)), e); } }
+  // Um dia a mais já basta; tirar os dias volta ao plano; o tempo escolhido encurta D e E, mas nunca estica.
+  assert.deepEqual(Object.keys(N.montar(faz(op('semana', { forca:[1,2,4,5], corrida:[1,3,6] })).c).TREINOS), ['A','B','C','D']); assert.deepEqual(faz(op('semana', { forca:[1,2,4], corrida:[1,3,6] }), r.c).c, base()); assert.deepEqual(faz(op('original', { parte:'tudo' }), r.c).c, base());
+  assert.equal(N.montar(faz(op('tempo', { minutos:60 }), r.c).c).TREINOS.D.min, 30); assert.ok(N.montar(faz(op('tempo', { minutos:20 }), r.c).c).TREINOS.E.min <= 21);
+  for (const partes of [['ombro'],['joelho','ombro','lombar','punho']]) { const Z = N.montar(faz(op('poupar', { partes }), r.c).c); for (const w of Object.values(Z.TREINOS)) for (const e of w.tri.flatMap(x => x.ex)) assert.ok(!Z.EX[e].x.some(p => partes.includes(p)), e); }
+  assert.equal(faz(op('montar_treino', Q), r.c).c.dias.D, null); assert.throws(() => faz(op('mover', { item:'D', dia:5 })), A.Recusa); conferirVolta(r.c);
+  // Músculo em foco: D e E nunca ganham perna, e A, B e C saem iguais com 3 ou com 5 dias.
+  for (const g of Object.keys(N.FOCOS)) { const c3 = faz(op('foco', { grupo:g })).c, c5 = faz(op('foco', { grupo:g }), r.c).c, X3 = N.montar(c3), X5 = N.montar(c5); for (const t of 'ABC') assert.deepEqual(X5.TREINOS[t], X3.TREINOS[t], `${g} ${t}`); for (const t of 'DE') for (const e of X5.TREINOS[t].tri.flatMap(x => x.ex)) assert.ok(!PERNA.includes(X5.EX[e].m), `${g} ${t} ${e}`); }
+  // Quem não usa D nem E continua com a mesma regra de coringa e de aviso.
+  assert.equal(A.organizar([1,4,5], [1,3,6]).x, 0); assert.ok(faz(op('mover', { item:'C', dia:3 })).avisos.some(a => /musculação C e a corrida forte no mesmo dia/.test(a))); assert.ok(faz(op('mover', { item:'C', dia:3 }), r.c).avisos.some(a => /C.* e a corrida forte no mesmo dia/.test(a)));
+  { const c = faz([op('trocar_exercicio', { treino:'E', sai:'lateral', entra:'latpolia' })], r.c).c, sem = N.montar(c).TREINOS.E; assert.deepEqual(N.montar(faz(op('tempo', { minutos:60 }), c).c).TREINOS.E.tri.map(x => [x.ex, x.desc, x.dv]), sem.tri.map(x => [x.ex, x.desc, x.dv]), 'tempo maior não encurta'); }
+  // Aviso de mesmo dia só quando falta intervalo: ao meio-dia e às 19h já são 6 horas ou mais.
+  assert.ok(faz(op('horarios', { treino:'17:00' }), r.c).avisos.some(a => /pelo menos 6 horas/.test(a)));
+  assert.deepEqual(A.entender('quero treinar segunda, terça, quarta, quinta e sexta', base())[0].p, { forca:[1,2,3,4,5] });
 });
 test('ritmos vêm do tempo e limites são recusados', () => {
   const f = c => N.montar(c).RITMOS.leve.f[0]; assert.ok(f(faz(op('marca', { cinco:1500, dez:3200 })).c) < f(base()));

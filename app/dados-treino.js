@@ -91,6 +91,18 @@ export const TREINOS = {
     { n:'Halteres', desc:60, ex:['stiffuni'] },
     { n:'Aparelhos de perna', desc:60, ex:['panturr'] } ] },
 };
+// Treinos curtos para quem quer 4 ou 5 dias de musculação. Só superiores, para a perna continuar com a mesma carga por causa da corrida.
+// Completam o que A, B e C treinam menos. A D foge do que a B cansou na véspera e do que puxa o quadril, porque à noite tem corrida forte.
+export const EXTRAS = {
+  D: { foco:'Bíceps, ombro de trás e abdômen', txt:'Bíceps, ombro de trás e abdômen, sem cansar a perna.', min:30, h:80, rir:2, tri:[
+    { n:'Polias', desc:60, ex:['face','abpolia'] },
+    { n:'Banco e halteres', desc:60, ex:['roscahal','crucinv'] },
+    { n:'Halteres e colchonete', desc:60, ex:['martelo','prancha'] } ] },
+  E: { foco:'Ombro, costas e braço', txt:'Ombro, costas e braço completo, sem cansar a perna.', min:31, h:80, rir:2, tri:[
+    { n:'Banco e halteres', desc:75, ex:['desenv','rempeito'] },
+    { n:'Halteres', desc:60, ex:['trifran','lateral'] },
+    { n:'Polias', desc:60, ex:['roscapol','tricorda'] } ] },
+};
 export const AQUECER = 'Antes, aqueça de 4 a 5 minutos: 2 minutos de bicicleta ou esteira e uma série leve do primeiro exercício, com metade da carga.';
 
 // Ritmos em segundos por km, a partir dos tempos atuais de 5 km e 10 km.

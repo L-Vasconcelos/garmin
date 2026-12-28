@@ -3,7 +3,7 @@
 App de musculação, corrida e dieta para iPhone, em blocos de 6 semanas. Até a versão `raia-7` ele se chamava Raia; as chaves de armazenamento `raia.*` e o nome das versões continuam, para ninguém perder os registros. Funciona sem internet e guarda os dados só no aparelho.
 
 - `app/`: o app (HTML, CSS e JavaScript puros, sem etapa de build).
-- `app/plano.js`: plano em uso, ou seja, o plano base mais os ajustes da pessoa. A musculação é a do plano (A, B e C, em blocos de 1 ou 2 exercícios da mesma seção) ou a montada no questionário (`prog`, de 2 a 6 treinos).
+- `app/plano.js`: plano em uso, ou seja, o plano base mais os ajustes da pessoa. A musculação é a do plano (A, B e C, em blocos de 1 ou 2 exercícios da mesma seção, mais D e E, curtos e só de superiores, para quem marca 4 ou 5 dias) ou a montada no questionário (`prog`, de 2 a 6 treinos).
 - `app/montador.js`: monta um treino novo pelas respostas de Montar meu treino (objetivo, dias, tempo, formato e experiência). Só regras, sem internet.
 - `app/ajustes.js`: cada mudança possível, com as regras que a recusam, o antes e depois e os avisos. Botões, texto livre e assistente passam por aqui.
 - `app/assistente.js`: assistente opcional com a API da Anthropic. A chave é digitada por quem usa e fica no aparelho.

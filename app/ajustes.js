@@ -25,7 +25,7 @@ export const onde = (TR, t, e) => { for (let i = 0; i < TR[t].tri.length; i++) {
 
 // ---------- semana: acha a melhor ordem para os dias que a pessoa tem ----------
 // Pontos de perna pesada na véspera contam contra a corrida forte e a longa; longa perto da forte também.
-const PESO = { A:4, B:0, C:4 };
+const PESO = { A:4, B:0, C:4, D:0, E:0 }, EXTRA = ['D','E'];
 const antes = d => (d+6)%7;
 export function custoSemana(d, PERNA = PESO) {
   let c = 0; const forca = LETRAS.filter(t => d[t] !== null && d[t] !== undefined), em = x => forca.filter(t => d[t] === x);
@@ -34,25 +34,27 @@ export function custoSemana(d, PERNA = PESO) {
     c += em(d[k]).reduce((s, t) => s + junto + (k === 'l' ? 0 : PERNA[t] || 0), 0); if (k !== 'l') c += em(antes(d[k])).reduce((s, t) => s + (PERNA[t] || 0) + (k === 'g' && PERNA[t] ? 1 : 0), 0);
   }
   if (d.q !== null && d.q !== undefined && d.g !== null) { const v = Math.min((d.g-d.q+7)%7, (d.q-d.g+7)%7); c += v < 2 ? 5 : v === 2 ? 2 : 0; }
+  // No plano, a E repete ombro e braço da B, então as duas não ficam em dias seguidos.
+  if (PERNA === PESO && d.E != null && d.B != null && (d.E === (d.B+1)%7 || d.B === (d.E+1)%7)) c += 2;
   if (d.g !== 0 && d.g !== 6) c += 8; // a longa fica no fim de semana sempre que a pessoa corre em um desses dias
   forca.forEach((t, i) => { if (forca.some(u => u !== t && d[u] === antes(d[t]))) c += 2; const n = x => (d[x]+6)%7; if (i && n(t) < n(forca[i-1])) c += 1; });
   return c;
 }
 const ordens = (l, n) => n === 0 ? [[]] : l.flatMap((x, i) => ordens([...l.slice(0,i), ...l.slice(i+1)], n-1).map(r => [x, ...r]));
 // Com só 2 dias de força no plano, ficam a B e a C: superiores e a perna pesada, a que mais ajuda a corrida.
-export function organizar(forca, corrida, L = forca.length === 2 ? ['B','C'] : ['A','B','C'], perna = PESO, coringa = true) {
+export function organizar(forca, corrida, L = forca.length === 2 ? ['B','C'] : LETRAS.slice(0, forca.length), perna = PESO, coringa = true) {
   const T = L.slice(0, forca.length), K = { 1:['g'], 2:['q','g'], 3:['q','l','g'] }[corrida.length]; let m = null, e = Infinity;
   for (const a of ordens(forca, T.length)) for (const b of ordens(corrida, K.length)) {
     const d = { ...Object.fromEntries(LETRAS.map(t => [t, null])), l:null, q:null, x:null, g:null }; T.forEach((t, i) => { d[t] = a[i]; }); K.forEach((k, i) => { d[k] = b[i]; });
     const c = custoSemana(d, perna); if (c < e) { e = c; m = d; }
   }
-  if (coringa) m.x = diaCoringa(m);
+  if (coringa) m.x = diaCoringa(m, perna);
   return m;
 }
-// Dia da corrida coringa: sem outra corrida, longe da véspera da forte e, se der, sem musculação e fora do dia seguinte à longa.
-function diaCoringa(d) {
+// Dia da corrida coringa: sem outra corrida, longe da véspera da forte e, se der, sem musculação (a D e a E, curtas e de superiores, pesam menos) e fora do dia seguinte à longa.
+function diaCoringa(d, perna) {
   let m = null, e = Infinity;
-  for (const x of [5, 4, 2, 0, 6, 1, 3]) { if (['l','q','g'].some(k => d[k] === x) || (x+1)%7 === d.q) continue; const c = (LETRAS.some(t => d[t] === x) ? 3 : 0) + ((d.g+1)%7 === x ? 2 : 0); if (c < e) { e = c; m = x; } }
+  for (const x of [5, 4, 2, 0, 6, 1, 3]) { if (['l','q','g'].some(k => d[k] === x) || (x+1)%7 === d.q) continue; const c = Math.max(0, ...LETRAS.filter(t => d[t] === x).map(t => perna === PESO && EXTRA.includes(t) ? 1 : 3)) + ((d.g+1)%7 === x ? 2 : 0); if (c < e) { e = c; m = x; } }
   return m;
 }
 const listaDias = x => [...new Set((Array.isArray(x) ? x : []).map(Number))].filter(d => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a-b);
@@ -90,10 +92,10 @@ export const OPS = {
     c.ex[id] = { n, r:[de, ate], p:u === 'kg' ? 2.5 : u === 'hal' ? 2 : 0, u, d:'Exercício que você cadastrou.', m:x.musculo, s:[], q:x.equipamento || (u === 'hal' ? 'hal' : u === 'kg' ? 'maq' : 'corpo'), c:x.composto ? 1 : 0, x:x.forca || [] };
     if (x.treino && x.sai) OPS.trocar_exercicio.f(c, { treino:x.treino, sai:x.sai, entra:id });
   } },
-  semana: { d:'Dias da semana (0 domingo a 6 sábado) para força e corrida (1 a 3 dias, sem contar a coringa). Força: 2 ou 3 dias no plano original; num treino montado, o mesmo número de dias dele. O app decide o melhor treino para cada dia.', p:{ forca:'lista de números', corrida:'lista de números', coringa:'?verdadeiro para ter a corrida coringa, opcional; falso para tirar' }, f(c, { forca, corrida, coringa }) {
+  semana: { d:'Dias da semana (0 domingo a 6 sábado) para força e corrida (1 a 3 dias, sem contar a coringa). Força: de 2 a 5 dias no plano original (o quarto e o quinto são treinos curtos, só de superiores); num treino montado, o mesmo número de dias dele. O app decide o melhor treino para cada dia.', p:{ forca:'lista de números', corrida:'lista de números', coringa:'?verdadeiro para ter a corrida coringa, opcional; falso para tirar' }, f(c, { forca, corrida, coringa }) {
     const L = P.letrasDe(c), a = listaDias(forca ?? L.filter(t => c.dias[t] !== null).map(t => c.dias[t])), b = listaDias(corrida ?? ['l','q','g'].filter(k => c.dias[k] !== null).map(k => c.dias[k])), x = coringa ?? c.dias.x !== null;
     if (c.prog && a.length !== L.length) nao(`Seu treino foi montado para ${L.length} dias de musculação. Para mudar quantos dias, refaça Montar meu treino.`);
-    if (!c.prog && (a.length < 2 || a.length > 3)) nao('Este plano tem 2 ou 3 dias de musculação. Para treinar mais dias, use Montar meu treino.'); if (b.length < 1 || b.length > 3) nao('Escolha de 1 a 3 dias de corrida.');
+    if (!c.prog && (a.length < 2 || a.length > 5)) nao('Este plano tem de 2 a 5 dias de musculação. Para 6 dias, use Montar meu treino.'); if (b.length < 1 || b.length > 3) nao('Escolha de 1 a 3 dias de corrida.');
     c.dias = c.prog ? organizar(a, b, L, P.pernaDe(c.prog.T, P.montar(c).EX), x) : organizar(a, b, undefined, undefined, x);
   } },
   mover: { d:'Move um único treino (pela letra) ou corrida (l leve, q forte, x coringa, g longa) para outro dia da semana, trocando com o que estiver lá do mesmo tipo.', p:{ item:[...LETRAS,'l','q','x','g'], dia:'número de 0 domingo a 6 sábado' }, f(c, { item, dia }) {
@@ -191,7 +193,7 @@ export function comparar(a, b) {
     const ms = ['peito','costas','ombro','quad','post','glut','bic','tri'], lst = s => ms.map(m => `${MUSCULOS[m].toLowerCase()} ${num(s[m])}`).join(', ');
     add('Séries por semana', lst(P.series(A, a)), lst(P.series(B, b)));
   } else for (const t of LETRAS) {
-    const x = A.TREINOS[t], y = B.TREINOS[t]; if (!x || !y) continue;
+    const x = A.TREINOS[t], y = B.TREINOS[t]; if (!x && !y) continue; if (!x || !y) { add(nomeTreino(t), x ? resumoTreino(x, A.EX) : 'não tinha', y ? resumoTreino(y, B.EX) : 'sai do plano'); continue; }
     for (let i = 0; i < Math.max(x.tri.length, y.tri.length); i++) {
       const u = x.tri[i], v = y.tri[i], k = `${nomeTreino(t)}, bloco ${i+1}`; if (!v || !u) { add(k, u ? 'fazia' : 'não fazia', v ? 'faz' : 'sai do treino'); continue; }
       u.ex.forEach((e, j) => add(k, A.EX[e].n, B.EX[v.ex[j]].n));
@@ -233,7 +235,7 @@ function problemas(c) {
   for (const t of dias) X.TREINOS[t].tri.forEach((x, i) => { const v = {}; x.ex.forEach(e => (v[X.EX[e].m] ||= []).push(X.EX[e].n.toLowerCase())); for (const [m, l] of Object.entries(v)) if (l.length > 1) a.set(`bloco ${t}${i}${m}`, `No bloco ${i+1} da musculação ${t}, ${juntar(l)} usam o mesmo músculo. O segundo vai render menos: use menos carga nele.`); });
   for (const m of ['quad','post','glut','peito','costas','ombro']) if (s[m] < 4) a.set('pouco'+m, `${MUSCULOS[m]} fica com ${num(s[m])} séries por semana. É pouco para crescer; dá no máximo para manter.`);
   for (const m in s) if (s[m] > 22) a.set('muito'+m, `${MUSCULOS[m]} passa de 22 séries por semana. Se o desempenho cair, diminua.`);
-  for (const [k, n] of [['q','a corrida forte'],['g','a corrida longa']]) if (c.dias[k] !== null) { const j = dias.filter(t => c.dias[t] === c.dias[k]); if (j.length) a.set('junto'+k, `${DIAS[c.dias[k]]} tem musculação ${juntar(j)} e ${n} no mesmo dia. Separe por pelo menos 6 horas.`); }
+  for (const [k, n] of [['q','a corrida forte'],['g','a corrida longa']]) if (c.dias[k] !== null) { const j = dias.filter(t => c.dias[t] === c.dias[k]), h = Math.abs(c.horas.treino - c.horas[k === 'g' ? 'longao' : 'corrida']); if (j.length && (h < 360 || c.prog || j.some(t => !EXTRA.includes(t)))) a.set('junto'+k, `${DIAS[c.dias[k]]} tem musculação ${juntar(j)} e ${n} no mesmo dia. Separe por pelo menos 6 horas.`); }
   for (const [k, n] of [['q','a corrida forte'],['g','a corrida longa']]) if (c.dias[k] !== null) { const p = P.pernaDe(X.TREINOS, X.EX), j = dias.filter(t => (c.dias[t]+1)%7 === c.dias[k] && p[t] >= 3); if (j.length) a.set('vespera'+k, `A musculação ${juntar(j)}, que pesa na perna, cai na véspera d${n}. A perna leva até 48 horas para descansar.`); }
   if (c.dias.q !== null) { const v = Math.min((c.dias.g-c.dias.q+7)%7, (c.dias.q-c.dias.g+7)%7); if (v === 1) a.set('colado', 'A corrida forte e a longa ficam em dias seguidos. É a combinação que mais machuca; deixe pelo menos um dia entre eles.'); }
   if (dias.length < 3) a.set('dois', 'Com 2 treinos de força por semana você mantém músculo e ganha devagar.');
@@ -306,7 +308,7 @@ export function entender(texto, c, pesos = []) {
   const ds = dias(t);
   if (ds.length && /long[ao]|tiro|forte|coringa|leve|(treino|musculacao) [a-f]\b/.test(t) && /mud|pass|troc|mov|fazer|coloc|para|pra/.test(t)) return [{ op:'mover', p:{ item:letra || (/long[ao]/.test(t) ? 'g' : /tiro|forte/.test(t) ? 'q' : /coringa/.test(t) ? 'x' : 'l'), dia:ds.at(-1) } }];
   if (ds.length > 1 && /corr/.test(t) && !/muscul|treinar|academia|peso|forca/.test(t)) return [{ op:'semana', p:{ corrida:ds.slice(0,3) } }];
-  if (ds.length > 1 && /muscul|treinar|treino|academia|forca/.test(t) && !/corr/.test(t)) return [{ op:'semana', p:{ forca:ds.slice(0,c.prog ? 6 : 3) } }];
+  if (ds.length > 1 && /muscul|treinar|treino|academia|forca/.test(t) && !/corr/.test(t)) return [{ op:'semana', p:{ forca:ds.slice(0,c.prog ? 6 : 5) } }];
   const FC = { peito:/peit/, costas:/costas/, ombro:/ombro/, braco:/braco|biceps|triceps/, perna:/perna|coxa|quadriceps/, gluteo:/glute|bunda/, abdomen:/abdom|barriga/ };
   if (/foc|prioriz|mais (volume|enfase|serie)|enfase|quero mais|aumentar (o|a)? ?(peit|costa|ombr|brac|pern|glut)/.test(t)) { const g = Object.keys(FC).find(k => FC[k].test(t)); if (g) return [{ op:'foco', p:{ grupo:g } }]; }
   if (/nao (como|gosto|posso comer)|alergi|intoler|sem (lactose|gluten|leite|carne|ovo|peixe|queijo)|tir(a|e|ar) (o |a )?(atum|ovo|queijo|leite|feijao|arroz|peixe|whey)|enjoei|odeio/.test(t)) {

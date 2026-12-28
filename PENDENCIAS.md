@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-8` no ar, o Treino Híbrido, publicada com o sim do usuário. Falta reinstalar no iPhone.
+Estado em 28/12/2026: versão `raia-9` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, publicada com o sim do usuário. Falta reinstalar no iPhone.
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -11,6 +11,13 @@ Falta, nesta ordem:
 - [ ] Testar a Garmin com uma chave real. O leitor segue os campos da documentação oficial, mas nunca viu uma resposta de verdade.
 - [ ] Aprovar a quilometragem dos blocos 2 e 3 antes de 15/02/2027. Até lá, depois da semana 6, o app repete as quantidades da semana 3 e oferece recomeçar o bloco.
 
+Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar as corridas):
+- [x] Musculação D e E, curtas e só de superiores, para completar o que A, B e C treinam menos: braço, ombro, ombro de trás e abdômen. Entram ao marcar 4 ou 5 dias em Semana > Ajustar semana. Com 5 dias: A segunda, B terça, D quarta, C quinta, E sexta, e domingo livre.
+- [x] D, 30 min: face pull + abdominal na polia; rosca com halteres + crucifixo inverso; rosca martelo + prancha. E, 31 min: desenvolvimento + remada com peito apoiado; tríceps francês + elevação lateral; rosca na polia + tríceps na corda. Tudo com 3 séries e 60 s de descanso (75 s no primeiro bloco da E).
+- [x] Séries por semana com os dois: bíceps 15, tríceps 13,5, ombro 12, ombro de trás 7,5, abdômen 12, costas 12. Peito e toda a perna ficam iguais.
+- [x] Publicado em 28/12/2026 com o sim do usuário.
+- [ ] Ele marcar quarta e sexta no iPhone. Sugestão: começar na semana 2, em 11/01.
+
 Como ficou:
 - [x] Abas Hoje, Semana, Comida e Evolução, mais Musculação, Corrida, Estudos e Garmin. A barra com anilhas mostra a semana.
 - [x] Blocos de 6 semanas no lugar da prova, com começo em 04/01/2027. Dá para adiar ou recomeçar em Ajustar > Corrida.
@@ -20,7 +27,7 @@ Como ficou:
 - [x] Uma corrida feita em outro dia da semana conta para a sessão mais parecida.
 - [x] Comida igual. A única diferença: sexta conta como dia de descanso, a não ser que a coringa seja corrida; segunda e quarta contam como dia de treino.
 - [x] Sono e coração: um sinal mantém o treino, dois trocam a corrida do dia por uma leve de 4 km e tiram uma série da musculação, três pedem descanso. Só funciona depois que a Garmin mandar os dados. Dá para apagar sono e coração na tela Garmin.
-- [x] 61 testes passando, incluindo uma cópia gerada pelo código da `raia-7`. Telas conferidas em 390 e 320 px, atualização da `raia-7` para a `raia-8` e uso sem internet conferidos no navegador do computador, não no iPhone.
+- [x] 62 testes passando, incluindo uma cópia gerada pelo código da `raia-7`. Telas conferidas em 390 e 320 px, atualização da `raia-7` para a `raia-8` e uso sem internet conferidos no navegador do computador, não no iPhone.
 
 Decidido:
 - Nome: Treino Híbrido. Embaixo do ícone fica só "Híbrido", porque o iPhone corta nomes longos. As chaves de armazenamento `raia.*` não mudam, para não perder os registros.

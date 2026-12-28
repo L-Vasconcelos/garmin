@@ -19,10 +19,10 @@ export const PARTE_CORPO = { joelho:'Joelho', ombro:'Ombro', lombar:'Lombar', pu
 export const FOCOS = { peito:['Peito',['peito']], costas:['Costas',['costas']], ombro:['Ombro',['ombro','ombrot']], braco:['Braço',['bic','tri']], perna:['Coxa',['quad','post']], gluteo:['Glúteo',['glut']], abdomen:['Abdômen',['abd']] };
 export const PARENTE = { quad:['glut','post'], post:['glut','quad'], glut:['post','quad'], pant:['canela','post'], canela:['pant'], peito:['tri','ombro'], costas:['ombrot','bic'], ombro:['ombrot','peito'], ombrot:['costas','ombro'], bic:['costas'], tri:['peito'], abd:['glut'] };
 export const APARELHO = { barra:'barra', maq:'máquina', polia:'polia', hal:'halteres', corpo:'peso do corpo' };
-// Letras possíveis. O plano usa A, B e C; um treino montado no questionário usa de A até a sexta.
+// Letras possíveis. O plano usa A, B e C, e a pessoa pode somar D e E, curtos e só de superiores; um treino montado no questionário usa de A até a sexta.
 // Registros antigos podem ter a letra D, do treino extra que saiu do plano: o nome continua valendo.
 export const LETRAS = ['A','B','C','D','E','F'];
-export const letrasDe = c => c.prog ? Object.keys(c.prog.T) : Object.keys(T.TREINOS);
+export const letrasDe = c => c.prog ? Object.keys(c.prog.T) : [...Object.keys(T.TREINOS), ...Object.keys(T.EXTRAS).filter(t => c.dias[t] !== null)];
 export const nomeTreino = t => `Musculação ${t}`;
 // Corridas da semana. A coringa é opcional e não entra na soma dos quilômetros.
 export const CORRIDAS = { l:'Corrida leve', q:'Corrida forte', x:'Corrida coringa', g:'Corrida longa' };
@@ -90,12 +90,13 @@ export function melhorTroca(EX, de, c, ctx) {
 }
 const outros = (tri, j) => tri.ex.filter((_, k) => k !== j), doTreino = t => t.tri.flatMap(x => x.ex);
 function montarTreinos(EX, c) {
-  const BASE = c.prog ? c.prog.T : T.TREINOS, L = Object.keys(BASE), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`;
-  // 1. foco: troca isolados de músculos pequenos, um por treino
+  const TODOS = { ...T.TREINOS, ...T.EXTRAS }, BASE = c.prog ? c.prog.T : Object.fromEntries(letrasDe(c).map(t => [t, TODOS[t]])), L = Object.keys(BASE), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`, extra = t => !c.prog && !!T.EXTRAS[t];
+  // 1. foco: troca isolados de músculos pequenos, um por treino. D e E nunca recebem perna, e não mudam a conta que decide a troca em A, B e C.
   if (c.foco) {
-    const ms = FOCOS[c.foco][1], quantos = m => L.reduce((s, t) => s + doTreino(W[t]).filter(e => EX[e].m === m).length, 0);
+    const ms = FOCOS[c.foco][1], quantos = (m, t0) => L.filter(t => extra(t0) || !extra(t)).reduce((s, t) => s + doTreino(W[t]).filter(e => EX[e].m === m).length, 0);
     for (const t of L) {
-      const vit = []; W[t].tri.forEach((x, i) => x.ex.forEach((e, j) => { const E = EX[e]; if (!E.c && !ms.includes(E.m) && !PERNA.includes(E.m) && !c.slots[chave(t,i,j)] && quantos(E.m) > 1) vit.push([i, j, e, quantos(E.m)]); }));
+      if (extra(t) && ms.some(m => PERNA.includes(m))) continue;
+      const vit = []; W[t].tri.forEach((x, i) => x.ex.forEach((e, j) => { const E = EX[e]; if (!E.c && !ms.includes(E.m) && !PERNA.includes(E.m) && !c.slots[chave(t,i,j)] && quantos(E.m, t) > 1) vit.push([i, j, e, quantos(E.m, t)]); }));
       vit.sort((a, b) => b[3] - a[3]);
       for (const [i, j, e] of vit) {
         const x = candidatos(EX, e, c, { tri:outros(W[t].tri[i], j), treino:doTreino(W[t]), musculos:ms }).find(k => !k.pq.startsWith('disputa'));
@@ -113,7 +114,8 @@ function montarTreinos(EX, c) {
       x.dv = c.prog ? x.dv || 0 : 0; if (c.desc[`${t}-${i}`]) x.desc = num(c.desc[`${t}-${i}`], 20, 240, x.desc);
       if (x.ex.join() !== b.tri[i].ex.join()) { w.mudou = true; x.n = secao(EX, x.ex); }
     });
-    if (c.tempo) w.tri = encaixar(w.tri, c.tempo);
+    // D e E são curtos de propósito: o tempo escolhido pode encurtar os dois, nunca esticar.
+    if (c.tempo) w.tri = encaixar(w.tri, extra(t) ? Math.min(c.tempo, duracao(w.tri)) : c.tempo);
     w.min = w.tri.some((x, i) => x.dv || x.desc !== b.tri[i].desc) || w.tri.length !== b.tri.length ? Math.round(duracao(w.tri)) : b.min;
     const conta = l => l.flatMap(x => x.ex).map(e => EX[e].m).sort().join(), igual = conta(w.tri) === conta(b.tri);
     if (w.mudou && !igual) { const p = {}; w.tri.forEach(x => x.ex.forEach(e => { p[EX[e].m] = (p[EX[e].m] || 0) + (EX[e].c ? 1.5 : 1); })); w.foco = juntar(Object.entries(p).filter(x => x[0] !== 'abd' || x[1] > 2).sort((a, z) => z[1]-a[1]).slice(0,3).map(x => MUSCULOS[x[0]].toLowerCase())); w.foco = w.foco[0].toUpperCase() + w.foco.slice(1); }
@@ -256,7 +258,8 @@ export function arrumar(x = {}) {
   }
   const EX = { ...T.EX, ...c.ex };
   // Treino montado no questionário. Letras fora dele ficam sem dia.
-  c.prog = lerProg(x.prog, EX); const L = letrasDe(c); for (const t of LETRAS) if (!L.includes(t)) c.dias[t] = null;
+  c.prog = lerProg(x.prog, EX); const L = letrasDe(c); for (const t of LETRAS) if (!L.includes(t) || (!c.prog && !T.TREINOS[t] && !T.EXTRAS[t])) c.dias[t] = null;
+  if (!c.prog && c.dias.D === null) c.dias.E = null; // a E é o quinto dia, só existe depois da D
   if (L.every(t => c.dias[t] === null)) L.forEach((t, i) => { c.dias[t] = PADRAO.dias[t] ?? i; });
   // Duas corridas no mesmo dia não existem: a coringa é a que cede.
   if (['l','q','g'].some(k => c.dias[k] === c.dias.x)) c.dias.x = null;
