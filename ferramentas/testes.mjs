@@ -32,12 +32,14 @@ test('semana aprovada: A e leve na segunda, B na terça, forte na quarta, C na q
     assert.deepEqual(a.map(x => x.corrida?.tipo), ['l',undefined,fim ? 'l' : 'q',undefined,fim ? undefined : 'x',fim ? 't' : 'g',undefined]);
   }
   const dom = semana(I, I, { ...N.PADRAO.dias, g:0 }); assert.equal(dom[5].corrida, null); assert.equal(dom[6].corrida.tipo, 'g');
-  // Antes do bloco só há corrida leve; depois dele a semana continua montada.
-  assert.deepEqual(semana('2026-12-28').map(x => x.corrida?.tipo).filter(Boolean), ['l','x']); assert.ok(semana('2027-03-01').every((x, i) => !!x.treino === [0,1,3].includes(i)));
+  // Antes do bloco a semana de corridas já é completa; depois dele também continua montada.
+  assert.deepEqual(semana('2026-12-28').map(x => x.corrida && [x.corrida.tipo, x.corrida.km]).filter(Boolean), [['l',7],['q',4],['x',4],['g',8]]); assert.ok(semana('2027-03-01').every((x, i) => !!x.treino === [0,1,3].includes(i)));
 });
 test('quilometragem aprovada, semana por semana, e a longa sobe aos poucos', () => {
-  assert.deepEqual(SEMANAS.map(w => [w.l.km, w.q.km, w.g.km, w.x?.km ?? null, N.kmSemana(w)]), [[4.5,5,8,4,17.5],[5,6,8.5,4,19.5],[5,6,9,4,20],[5,7.5,9.5,5,22],[5.5,6,10,5,21.5],[4,4,6,null,14]]);
+  assert.deepEqual(SEMANAS.map(w => [w.l.km, w.q.km, w.g.km, w.x?.km ?? null, N.kmSemana(w)]), [[7,5,8.5,4,20.5],[7,6,9,4,22],[7,6.5,9.5,4,23],[7,7.5,10,5,24.5],[5.5,6,10,5,21.5],[4,4,6,null,14]]);
   assert.deepEqual(SEMANAS.map(w => w.v), [2,3,3,3,3,2]); assert.ok(SEMANAS[5].g.teste);
+  // Pedido para o fim de dezembro e janeiro: leve de 7 km, quarta com tiros e longa de 8 a 10 km.
+  for (const w of [N.ZERO, ...SEMANAS.slice(0, 4)]) { assert.equal(w.l.km, 7); assert.match(w.q.n, /tiros/); assert.equal(w.q.r, 'forte'); assert.ok(w.g.km >= 8 && w.g.km <= 10); }
   for (const porcento of [60,80,100,120]) { const S = N.montar(N.arrumar({ volume:porcento })).SEMANAS; for (let i = 1; i < 5; i++) assert.ok(S[i].g.km <= S[i-1].g.km*1.1 + 1e-9, `${porcento}% semana ${i+1}`); assert.equal(S[5].g.km, 6); assert.equal(S[3].q.km, 7.5); }
 });
 test('musculação: blocos de 1 ou 2 exercícios da mesma seção, com trocas para todos', () => {
@@ -73,6 +75,8 @@ test('corrida feita em outro dia conta para a sessão mais parecida da semana', 
   const s = semana('2027-01-11').map((a, i) => a.corrida && { d:R.somaDias('2027-01-11', i), ...a.corrida }).filter(Boolean), c = (d, km) => ({ d, km, seg:km*420 }), v = l => { const m = R.casar(s, l); return s.map(x => m.get(x)?.d.slice(-2) || '-').join(' '); };
   assert.equal(v([]), '- - - -'); assert.equal(v([c('2027-01-11', 5)]), '11 - - -'); assert.equal(v([c('2027-01-12', 5)]), '12 - - -', 'leve de segunda feita na terça');
   assert.equal(v([c('2027-01-11', 5), c('2027-01-17', 8.6)]), '11 - - 17', 'longa feita no domingo'); assert.equal(v(['11','13','15','16','17'].map(d => c('2027-01-'+d, 5))), '11 13 15 16');
+  assert.equal(v([c('2027-01-12', 6)]), '12 - - -', 'a de terça não some com a de quarta, mesmo com distância igual'); assert.equal(v([c('2027-01-11', 7), c('2027-01-12', 6)]), '11 12 - -', 'sem outra pendente, vale a de quarta feita um dia antes');
+  assert.equal(v([c('2027-01-14', 9)]), '- - - 14', 'longa de sábado adiantada para quinta, com a de segunda perdida'); assert.equal(v([c('2027-01-12', 9)]), '12 - - -', 'na terça ainda é a de segunda'); assert.equal(v([c('2027-01-14', 7.6)]), '14 - - -', 'sem a distância da longa, ela continua pendente');
 });
 test('progressão de carga', () => {
   const t = r => [{ d:'2026-12-21', log:r.map(x => ({ ex:'supinc', kg:20, reps:x })) }];
@@ -623,7 +627,7 @@ test('sinais do corpo: um mantém, dois aliviam, três pedem descanso, e sem dad
   assert.equal(R.sinais([], h), null); assert.equal(R.sinais(dias, h), null, 'dado de ontem não vale para hoje'); assert.equal(R.sinais([{ d:h }], h), null);
   assert.deepEqual([z({ sono:440, fc:53, vfc:48, vmin:41, vs:'BALANCED' }), z({ sono:310, fc:53 }), z({ sono:310, fc:59 }), z({ sono:310, fc:59, vfc:38, vmin:41 }), z({ vs:'LOW', vfc:30 })].map(x => x.n), [0,1,2,3,1]);
   assert.equal(z({ sono:360, fc:57 }).n, 0, 'no limite não conta'); assert.equal(R.sinais([{ d:'2027-01-12', fc:50 }, { d:h, fc:70 }], h).n, 0, 'com menos de 5 dias ainda não há normal');
-  const q = R.aliviar(R.agenda(h, I).corrida); assert.deepEqual([q.n, q.km, q.r, q.aliviada], ['Corrida leve', 4, 'leve', true]); const l = R.agenda('2027-01-11', I).corrida; assert.deepEqual([l.km, R.aliviar(l).km, R.aliviar(l).tipo], [5, 4, 'l']); const x = R.agenda('2027-01-29', I).corrida; assert.deepEqual([x.km, R.aliviar(x).km, R.aliviar(x).n], [5, 4, 'Corrida coringa']); const curta = R.agenda('2027-01-08', I).corrida; assert.equal(R.aliviar(curta), curta, 'quem já tem 4 km fica igual'); assert.equal(R.aliviar(null), null);
+  const q = R.aliviar(R.agenda(h, I).corrida); assert.deepEqual([q.n, q.km, q.r, q.aliviada], ['Corrida leve', 4, 'leve', true]); const l = R.agenda('2027-01-11', I).corrida; assert.deepEqual([l.km, R.aliviar(l).km, R.aliviar(l).tipo], [7, 4, 'l']); const x = R.agenda('2027-01-29', I).corrida; assert.deepEqual([x.km, R.aliviar(x).km, R.aliviar(x).n], [5, 4, 'Corrida coringa']); const curta = R.agenda('2027-01-08', I).corrida; assert.equal(R.aliviar(curta), curta, 'quem já tem 4 km fica igual'); assert.equal(R.aliviar(null), null);
 });
 test('evolução: fôlego com o mesmo batimento e carga do começo ao fim', () => {
   const c = (d, km, seg, fc) => ({ d, km, seg, fc }), f = R.folego([c('2027-01-04',5,2250,150), c('2027-01-06',6,2000,165), c('2027-01-11',5,2200,150), c('2027-01-18',5,2200,140), c('2027-01-19',5,2200)], 410); assert.equal(f.bpm, 150); assert.deepEqual(f.pts.map(p => p.y), [450, 440, 411]); assert.equal(R.folego([c('2027-01-04',5,2250,150)], 410), null);

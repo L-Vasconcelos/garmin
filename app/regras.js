@@ -26,11 +26,14 @@ export function agenda(dia, inicio, D = PADRAO.dias) {
   return a;
 }
 // Qual sessão da semana cada corrida registrada cumpre. Primeiro vale a do mesmo dia; o que sobrar vai para a sessão
-// livre de distância mais parecida, porque correr na terça a leve de segunda também conta. A coringa é a última a receber.
+// livre de distância mais parecida, porque correr na terça a leve de segunda também conta. A coringa é a última a receber,
+// e uma sessão que ainda não chegou só recebe se não houver outra pendente antes: a corrida de hoje não some com a de amanhã.
+// A exceção é a longa, que pode ter sido adiantada em um ou dois dias, com a distância toda.
+const cedo = (x, c) => x.d > c.d && !(x.tipo === 'g' && c.km >= x.km*.98 && diff(c.d, x.d) <= 2);
 export function casar(sessoes, feitas) {
   const r = new Map(), sobra = [];
   for (const c of feitas) { const s = sessoes.find(x => x.d === c.d && !r.has(x)); if (s) r.set(s, c); else sobra.push(c); }
-  for (const c of sobra) { const l = sessoes.filter(x => !r.has(x)); if (!l.length) break; const nota = x => Math.abs(x.km - c.km) + (x.tipo === 'x' ? 100 : 0); r.set(l.reduce((a, b) => nota(b) < nota(a) ? b : a), c); }
+  for (const c of sobra) { const l = sessoes.filter(x => !r.has(x)); if (!l.length) break; const nota = x => Math.abs(x.km - c.km) + (cedo(x, c) ? 50 : 0) + (x.tipo === 'x' ? 100 : 0); r.set(l.reduce((a, b) => nota(b) < nota(a) ? b : a), c); }
   return r;
 }
 // A coringa só muda a comida do dia quando foi corrida de verdade.

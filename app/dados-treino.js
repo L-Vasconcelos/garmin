@@ -117,15 +117,15 @@ const Q = (n, km, r, meio, antes, depois) => ({ n, km, r, meio, antes, depois })
 const FIM = 'Na semana 6, menos volume e um teste de 5 km.';
 export const INICIO = '2027-01-04';
 export const SEMANAS = [
-  { v:2, nota:`Adaptação: 2 séries em cada exercício, para acertar as cargas. ${FIM}`, l:{km:4.5}, q:Q('8 tiros de 1 min',5,'forte','Trote 1min30 entre eles.',10,5), g:{km:8}, x:{km:4} },
-  { v:3, nota:FIM, l:{km:5}, q:Q('6 tiros de 400 m',6,'forte','Trote 1min30 entre eles.',10,8), g:{km:8.5}, x:{km:4} },
-  { v:3, nota:FIM, l:{km:5}, q:Q('3 vezes 6 min em ritmo firme',6,'ritmo','Trote 2 min entre eles.',10,8), g:{km:9}, x:{km:4} },
-  { v:3, nota:FIM, l:{km:5}, q:Q('5 tiros de 800 m',7.5,'forte','Trote 2 min entre eles.',10,8), g:{km:9.5}, x:{km:5} },
+  { v:2, nota:`Adaptação: 2 séries em cada exercício, para acertar as cargas. ${FIM}`, l:{km:7}, q:Q('8 tiros de 1 min',5,'forte','Trote 1min30 entre eles.',10,5), g:{km:8.5}, x:{km:4} },
+  { v:3, nota:FIM, l:{km:7}, q:Q('6 tiros de 400 m',6,'forte','Trote 1min30 entre eles.',10,8), g:{km:9}, x:{km:4} },
+  { v:3, nota:FIM, l:{km:7}, q:Q('4 tiros de 800 m',6.5,'forte','Trote 2 min entre eles.',10,8), g:{km:9.5}, x:{km:4} },
+  { v:3, nota:FIM, l:{km:7}, q:Q('5 tiros de 800 m',7.5,'forte','Trote 2 min entre eles.',10,8), g:{km:10}, x:{km:5} },
   { v:3, nota:FIM, l:{km:5.5}, q:Q('2 vezes 10 min em ritmo firme',6,'ritmo','Trote 3 min entre eles.',10,8), g:{km:10}, x:{km:5} },
   { v:2, nota:'Semana de alívio: 2 séries em cada exercício, corridas curtas e um teste de 5 km.', l:{km:4}, q:{ n:'Corrida leve', km:4, r:'leve' }, g:{km:6, teste:true}, x:null },
 ];
-// Antes do bloco começar: musculação de adaptação e só corrida leve.
-export const ZERO = { v:2, nota:'Até lá, use 2 séries por exercício e corra só leve. A corrida forte e a longa entram na semana 1.', l:{km:4.5}, q:null, g:null, x:{km:4} };
+// Antes do bloco começar: musculação de adaptação e a semana de corridas completa, com menos tiros que na semana 1.
+export const ZERO = { v:2, nota:'Até lá, use 2 séries por exercício na musculação. As corridas já valem.', l:{km:7}, q:Q('6 tiros de 1 min',4,'forte','Trote 1min30 entre eles.',10,5), g:{km:8}, x:{km:4} };
 // Depois da semana 6, até a pessoa começar outro bloco: repete as quantidades da semana 3.
 export const MANUTENCAO = { ...SEMANAS[2], nota:'Bloco completo. Enquanto o próximo não começa, a semana repete as quantidades da semana 3.' };
 export const BLOCOS = [
