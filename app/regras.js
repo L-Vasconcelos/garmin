@@ -17,7 +17,9 @@ export function semanaDoPlano(dia, inicio) {
 }
 // O que cai em cada dia. D: dia da semana de cada treino (A a F) e corrida (l leve, q forte, x coringa, g longa); null = não tem.
 export function agenda(dia, inicio, D = PADRAO.dias) {
-  const s = semanaDoPlano(dia, inicio), dow = data(dia).getDay(), a = { treino:null, corrida:null, semana:s };
+  let s = semanaDoPlano(dia, inicio); // D.km: distância escolhida só para esta semana
+  if (D.km && !s.g?.teste) { s = { ...s }; for (const k of ['l','x','g']) if (D.km[k] && s[k]) s[k] = { ...s[k], km:D.km[k] }; }
+  const dow = data(dia).getDay(), a = { treino:null, corrida:null, semana:s };
   for (const t of LETRAS) if (D[t] === dow) a.treino = t;
   if (s.x && D.x === dow) a.corrida = { tipo:'x', n:CORRIDAS.x, r:'leve', km:s.x.km };
   if (s.l && D.l === dow) a.corrida = { tipo:'l', n:CORRIDAS.l, r:'leve', km:s.l.km };
@@ -134,16 +136,6 @@ export function pesoMudou(pesos, perfil, hoje) {
   const m = Math.round(l.reduce((s, p) => s + p.kg, 0)/l.length*10)/10; return Math.abs(m - perfil.kg) >= 3 ? m : null;
 }
 export const mediaMovel = (pesos, n = 7) => pesos.map(p => { const j = pesos.filter(q => { const k = diff(q.d, p.d); return k >= 0 && k < n; }); return { d:p.d, kg:j.reduce((s,q) => s+q.kg, 0)/j.length }; });
-
-// Carga parada: nas últimas 3 semanas, a maioria dos exercícios não passou da melhor marca das 3 semanas anteriores.
-// A marca junta carga e repetições (fórmula de Epley); em exercício sem peso, valem as repetições. Série de peso sem a carga anotada
-// não diz se ela parou. Só conta exercício feito nas duas janelas.
-const marca = x => x.kg ? x.kg*(1 + x.reps/30) : ['kg','hal'].includes(EX[x.ex]?.u) ? 0 : x.reps;
-export function estagnou(treinos, exs, hoje) {
-  const ini = somaDias(hoje, -21), antes = somaDias(hoje, -42), melhor = (e, a, b) => Math.max(0, ...treinos.filter(t => t.d >= a && t.d < b).flatMap(t => t.log.filter(x => x.ex === e && x.reps > 0).map(marca)));
-  const l = [...new Set(exs)].map(e => [melhor(e, antes, ini), melhor(e, ini, somaDias(hoje, 1))]).filter(([a, b]) => a && b), parados = l.filter(([a, b]) => b <= a*1.005).length;
-  return l.length >= 4 && parados >= l.length*.6;
-}
 
 // Fôlego: ritmo das corridas leves como se todas tivessem o mesmo batimento, o do meio da lista. É uma conta aproximada:
 // supõe que ritmo e batimento sobem juntos. Fica de fora a corrida mais rápida que a faixa leve.

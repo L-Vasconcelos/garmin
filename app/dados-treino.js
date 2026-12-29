@@ -69,7 +69,7 @@ export const EX = {
   pontape: { n:'Ponta do pé', r:[15,20], p:0, u:'corpo', d:'De costas para a parede, pés um pouco à frente e joelhos esticados. Levante os dedos o máximo que der, segure 1 segundo e desça devagar. Ficou fácil: afaste mais os pés da parede.', m:'canela', s:[], q:'corpo', c:0, x:[], dica:'De costas para a parede, levante os dedos' },
   saltinhos: { n:'Saltinhos no lugar', r:[15,15], p:0, u:'corpo', d:'Pés juntos, joelho quase reto. Saltos baixos e rápidos, como se o chão queimasse. Dor na canela ou no calcanhar: pule este.', m:'pant', s:[], q:'corpo', c:0, x:['joelho'], aq:1, dica:'Pés juntos, baixos e rápidos' },
 };
-// Faixas do plano aprovado, só onde diferem da faixa geral do exercício. Um treino montado no questionário não usa estas.
+// Faixas do plano aprovado, só onde diferem da faixa geral do exercício.
 export const FAIXAS = { subida:[8,8], pranchalat:[30,30], pelvicauni:[8,10], deadbug:[10,10], flexorauni:[10,10], agacho:[5,6], bulgaro:[6,8], stiffuni:[8,8], panturr:[6,10] };
 // Blocos de 1 ou 2 exercícios na mesma seção da academia: faz um, faz o outro e descansa.
 // h: altura da anilha na barra da semana · rir: repetições que sobram ao parar

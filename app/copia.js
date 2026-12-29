@@ -12,16 +12,12 @@ export function inteiro(x) {
   return S;
 }
 // As primeiras versões guardavam prova, dia do longão e dieta soltos; depois eles foram para os ajustes.
-// Quem vinha do plano com prova entra no plano de 6 semanas. Um treino montado no questionário não se perde: fica no desfazer.
+// Quem vinha do plano com prova entra no plano de 6 semanas.
 export function migrar(S, hoje) {
   if (!S.cfg) S.cfg = S.prova ? { prova:S.prova, plano:S.plano, dias:{ g:S.longo === 0 ? 0 : 6 } } : {};
   const velho = eAntigo(S.cfg) ? S.cfg : null; S.cfg = arrumar(S.cfg); S.cfg.inicio ||= inicioPara(hoje);
   if (velho) {
     const l = (Array.isArray(S.hist) ? S.hist : []).filter(h => h?.antes && typeof h.antes === 'object').map(h => ({ ...h, antes:arrumar(h.antes) }));
-    if (velho.prog) {
-      const antes = arrumar({ ...S.cfg, prog:velho.prog, dias:{ ...velho.dias, x:null }, foco:velho.foco, slots:velho.slots, faixa:velho.faixa, desc:velho.desc });
-      if (antes.prog) l.unshift({ d:hoje, txt:'Plano novo de 6 semanas', antes });
-    }
     // Mudanças que só mexiam nos treinos antigos não têm mais o que desfazer; as de comida, perfil e horários continuam.
     let atual = JSON.stringify(S.cfg); S.hist = l.filter(h => { const x = JSON.stringify(h.antes), muda = x !== atual; atual = x; return muda; }).slice(0, 15);
   }

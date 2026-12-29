@@ -1,5 +1,5 @@
 // Estado e telas. As ações ficam em app.js.
-import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, ESTUDOS, BLOCOS, CORRIDAS, REFS_DIA, SEMCONTA, DIAS, PADRAO, PARTE_CORPO, semTempos, aplicar, arrumar, eAntigo, voltas, kmSemana, faixaTxt, nomeTreino, pernaDe, juntar } from './plano.js';
+import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, ESTUDOS, BLOCOS, CORRIDAS, REFS_DIA, SEMCONTA, DIAS, PADRAO, PARTE_CORPO, semTempos, semanaReal, aplicar, arrumar, eAntigo, voltas, kmSemana, faixaTxt, nomeTreino, pernaDe, diasDaSemana, juntar } from './plano.js';
 import * as R from './regras.js';
 import { hora, relogio, calibrar, SEM_CONTA } from './ajustes.js';
 import { VAZIO, migrar, inteiro } from './copia.js';
@@ -17,9 +17,11 @@ aplicar(M.S.cfg);
 export const ANTIGA = 'raia.v1.antiga';
 try {
   const cru = localStorage.getItem(CHAVE), c = JSON.parse(cru || '{}').cfg;
-  if (cru && (eAntigo(c) || (!c && JSON.parse(cru).prova))) try { localStorage.setItem(ANTIGA, cru); } catch {}
+  if (cru && (eAntigo(c) || c?.prog || (!c && JSON.parse(cru).prova))) try { localStorage.setItem(ANTIGA, cru); } catch {}
   if (!c?.inicio || eAntigo(c)) localStorage.setItem(CHAVE, JSON.stringify(M.S));
 } catch {}
+// O assistente com IA saiu do app na raia-18: a chave de quem chegou a ligar é apagada do aparelho.
+try { localStorage.removeItem('raia.chave'); localStorage.removeItem('raia.modelo'); } catch {}
 export const estragada = () => { try { return localStorage.getItem(ESTRAGADA) || ilegivel?.cru || null; } catch { return ilegivel?.cru || null; } };
 // Outra aba gravou: esta passa a usar os mesmos dados, para não apagar o que a outra registrou.
 export function recarregar() { M.S = migrar(ler(), hoje()); aplicar(M.S.cfg); }
@@ -28,11 +30,10 @@ export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, ante
 let falhou = 0;
 export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); falhou = 0; return true; } catch { falhou = 0; avisar('Não foi salvo: ao fechar o app, isso se perde. Veja se o iPhone está sem espaço ou se a aba é privada.', 12000); falhou = Date.now(); return false; } };
 export const hoje = () => R.iso(new Date());
-export const temChave = () => { try { return !!localStorage.getItem('raia.chave'); } catch { return false; } };
 // Primeira abertura: ninguém usou nada ainda. Só aí a tela de perfil aparece sozinha.
 export const estreia = S => !S.visto && !S.cfg.perfil && !S.sessao && ['treinos','corridas','pesos','cinturas','hist'].every(k => !S[k].length) && !Object.keys(S.dias).length;
 // de: aba de onde a pessoa abriu uma tela de dentro · prox: semana que vem na aba Semana · ponto: ponto escolhido em cada gráfico
-export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', de:'hoje', dia:hoje(), treino:null, corrida:null, prox:null, ex:null, parte:'treino', volta:'hoje', antes:null, busca:0, ponto:{} };
+export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', de:'hoje', dia:hoje(), treino:null, corrida:null, prox:null, ex:null, volta:'hoje', antes:null, busca:0, ponto:{} };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -52,7 +53,9 @@ export const ABAS = {
 export const REF = { cafe:'Café da manhã', almoco:'Almoço', lanche:'Lanche', jantar:'Jantar' };
 export const doDia = d => M.S.dias[d] ||= { ref:{}, sup:{}, opc:{} };
 const verDia = d => M.S.dias[d] || { ref:{}, sup:{}, opc:{} };
-export const ag = d => R.agenda(d, C.inicio, C.dias);
+// Uma semana pode ser diferente das outras: os dias dela valem mais que os de sempre.
+export const diasEm = d => diasDaSemana(C, R.segunda(d));
+export const ag = d => R.agenda(d, C.inicio, diasEm(d));
 export const corridaFeita = d => M.S.corridas.find(x => x.d === d);
 export const perfil = d => R.perfilDieta(C.plano, ag(d), !!corridaFeita(d));
 export const prato = (d, ref) => R.refeicao(ref, verDia(d).opc[ref] || M.S.opc[ref], perfil(d));
@@ -76,9 +79,9 @@ export const corpo = () => R.sinais(M.S.sinais, hoje());
 const cansado = () => (corpo()?.n || 0) >= 2;
 // Letra provável de um treino de força que veio do relógio: a do dia, se falta; senão, a que falta na semana com o dia mais perto.
 export function letraPara(d, novos = []) {
-  const s = R.segunda(d), f = R.somaDias(s, 6), feito = t => [...M.S.treinos, ...novos].some(x => x.t === t && x.d >= s && x.d <= f), n = x => (x+6)%7, p = ag(d).treino;
+  const s = R.segunda(d), f = R.somaDias(s, 6), feito = t => [...M.S.treinos, ...novos].some(x => x.t === t && x.d >= s && x.d <= f), n = x => (x+6)%7, p = ag(d).treino, D = diasEm(d);
   if (p && !feito(p)) return p;
-  return Object.keys(TREINOS).filter(t => C.dias[t] !== null && !feito(t)).sort((x, y) => Math.abs(n(C.dias[x]) - n(dow(d))) - Math.abs(n(C.dias[y]) - n(dow(d))))[0] || p || null;
+  return Object.keys(TREINOS).filter(t => D[t] !== null && !feito(t)).sort((x, y) => Math.abs(n(D[x]) - n(dow(d))) - Math.abs(n(D[y]) - n(dow(d))))[0] || p || null;
 }
 export const corridaDo = d => { const c = ag(d).corrida; return d === hoje() && cansado() ? R.aliviar(c) : c; };
 export const seriesHoje = () => { const v = ag(hoje()).semana.v; return cansado() ? Math.max(2, v-1) : v; };
@@ -116,7 +119,7 @@ const horaDe = t => { const d = new Date(t); return `${d.getHours()}h${String(d.
 export const quandoGarmin = () => { const t = M.S.garmin; if (!t) return null; const d = R.iso(new Date(t)); return d === hoje() ? horaDe(t) : dataCurta(d); };
 const hm = m => `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
 function blocoCorpo(a) {
-  const z = corpo(); if (!z) return `<section class="bl m"><h2>Sem sono e coração hoje</h2><p>Esses dados vêm da Garmin e ainda não chegaram. Sem eles, siga o plano e alivie se o corpo pedir.</p><button class="lk" data-a="garmin">Buscar na Garmin</button></section>`;
+  const z = corpo(); if (!z) return ''; // sem dado do relógio, nada a dizer
   const c = a.corrida && R.aliviar(a.corrida), porque = z.motivos.length ? maiuscula(z.motivos.length > 1 ? z.motivos.slice(0,-1).join(', ') + ' e ' + z.motivos.at(-1) : z.motivos[0]) + '.' : '';
   // O que já foi feito hoje, ou está aberto, não muda mais: o texto fala só do que ainda vem.
   const z0 = M.S.sessao, aberto = z0 && z0.voltas > seriesHoje(), correu = !!corridaFeita(hoje()), treinou = a.treino && treinoFeito(hoje(), a.treino);
@@ -168,18 +171,18 @@ export function telaHoje() {
   <div class="m bl">${barra(w)}${legenda(w)}${s.w < 1 ? `<p class="peq"><strong>O bloco 1 começa em ${dataCurta(C.inicio)}.</strong> ${s.nota}</p>` : s.w > SEMANAS.length ? `<p class="peq"><strong>Bloco completo.</strong> <button class="lk" data-a="aj" data-v="inicio">Começar outro bloco</button></p>` : ''}</div>
   ${blocoCorpo(a)}${nota(avisoMedico())}${c && !okc && !faltaC ? nota(avisoDor()) : ''}
   ${cartoes || `<section class="bl m"><h2>Hoje é descanso</h2><p>Uma caminhada de 30 minutos solta a perna e gasta um pouco mais.</p></section>`}${c ? '' : correuHoje(d)}
-  ${avisoTroca()}
+  <div class="m"><button class="bt vaz" data-a="pedir">Mudar alguma coisa</button></div>
   <section class="m bl"><h2>Comida de hoje</h2><div class="ls">${sup.length ? lin(sup.every(x => reg.sup[x.id]), 'supl', '', 'Suplementos', sup.map(x => x.n).join(', '), 'cedo') : ''}${REFS_DIA.map(r => { const p = prato(d, r); return [T[r], lin(reg.ref[r], 'ref', r, REF[r], SEMCONTA ? p.n : `${p.n}, ${R.num(p.kcal,0)} kcal`, hora(T[r]))]; }).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('')}</div>
   ${SEMCONTA ? '' : `<p class="peq">Marcado até agora: ${R.num(sm('kcal'),0)} de ${R.num(m.kcal,0)} kcal e ${R.num(sm('p'),0)} de ${m.p} g de proteína.${C.perfil ? '' : ' Essa meta é de exemplo. <button class="lk" data-a="aj" data-v="perfil">Calcular a minha</button>'}</p>`}
   ${!ult || R.diff(ult.d, d) >= 2 ? `<button class="lk" data-a="medir" data-v="kg">${ult ? 'Registrar o peso de hoje' : 'Registrar o primeiro peso'}</button>` : ''}</section>`;
 }
 
 // ---------- semana ----------
-// Os textos com dia e exercício só valem para a semana aprovada, sem trocas nos treinos.
-const diasPadrao = () => !C.prog && ['A','B','C','l','q','x'].every(k => C.dias[k] === PADRAO.dias[k]) && [0,6].includes(C.dias.g);
-const padrao = () => diasPadrao() && !Object.values(TREINOS).some(t => t.mudou);
+// O campo de pedido: a pessoa escreve do jeito dela, e o app mostra como a semana fica.
+export const formPedido = (id = 'ped') => `<form class="fo" data-f="pedido"><label class="campo" for="${id}">Escreva do seu jeito<textarea id="${id}" name="t" rows="2" maxlength="600" placeholder="Ex.: não vou treinar amanhã" enterkeyhint="send"></textarea></label><button class="bt">Ver como fica</button><p class="peq">Mais ou menos treinos, tirar, pôr ou mudar de dia, distância, dor, comida. Nada muda antes de você conferir.</p></form>`;
+const diasPadrao = () => ['A','B','C','l','q','x'].every(k => C.dias[k] === PADRAO.dias[k]) && [0,6].includes(C.dias.g);
 export function telaSemana() {
-  const h = hoje(), agora = ag(h).semana, prox = !!ui.prox, seg = R.somaDias(R.segunda(h), prox ? 7 : 0), w = semana(seg), s = w.s, n = SEMANAS.length;
+  const h = hoje(), agora = ag(h).semana, prox = !!ui.prox, seg = R.somaDias(R.segunda(h), prox ? 7 : 0), w = semana(seg), s = w.s, n = SEMANAS.length, D = diasEm(seg);
   const onde = s.w < 1 ? `O bloco 1 começa em ${dataCurta(C.inicio)}. ${s.nota}` : agora.w < 1 && s.w === 1 ? `O bloco 1 começa em ${dataCurta(C.inicio)}. Esta é a semana 1 de ${n}. ${s.nota}` : s.w > n ? s.nota : `Bloco 1, semana ${s.w} de ${n}. ${s.nota}`;
   const lin = (d, cor, t, sub, st, a, v) => `<${a ? `button data-a="${a}" data-v="${v}"` : 'div'} class="ds ${d === h ? 'hj' : ''}"><span class="dd">${d === h ? 'hoje' : CURTO[dow(d)]}<small>${dataCurta(d)}</small></span><i class="${cor}"></i><span><b>${t}</b><small>${sub}</small></span><em>${st}</em></${a ? 'button' : 'div'}>`;
   const linhas = w.ds.flatMap(d => {
@@ -188,40 +191,29 @@ export function telaSemana() {
     return [t && [C.horas.treino, lin(d, 'az', nomeTreino(t.t), `${TREINOS[t.t].foco}, ${minTreino(TREINOS[t.t], s.v)}&nbsp;min`, t.ok ? 'Feito' : hora(C.horas.treino), 'vertreino', t.t)],
       c && [horaCorrida(c), lin(d, 'am', c.n, c.ok ? `${R.num(c.ok.km,2)} km a ${R.ritmo(c.ok.seg/c.ok.km)} por km` : c.tipo === 'x' ? `${R.num(c.km)} km bem leves, se der` : c.txt ? `${R.num(c.km)} km com ${c.txt.toLowerCase()}` : c.tipo === 't' && !c.aliviada ? '1 km leve e 5 km no melhor ritmo' : `${R.num(c.km)} km, ${faixaRitmo(c.r)}`, c.ok ? 'Feito' : c.tipo === 'x' ? 'Opcional' : hora(horaCorrida(c)), 'vercorrida', d)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]);
   }).join('');
-  const porque = padrao() ? [...(TREINOS.D ? [['Dias extras só de superiores.', 'Braço, ombro e abdômen ganham séries, e a perna continua com a mesma carga.']] : []), ['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Na segunda ao meio-dia e na quinta, ele não encosta na corrida forte de quarta. A corrida de segunda à noite é sempre leve.'], ['Carga alta na quinta.', `Agachamento pesado, de ${faixaTxt(EX.agacho)} repetições. É o tipo de força com melhor resultado nos estudos com corredores.`], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ['Coringa na sexta.', `Leve e só se a perna estiver boa.${[0,1,2,3,4,5,6].some(d => !Object.values(C.dias).includes(d)) ? ' Mesmo com ela, sobra um dia inteiro de descanso.' : ''}`]]
-    : [['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Deixe pelo menos um dia entre ele e a corrida forte.'], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ...(C.dias.x === null ? [] : [['Coringa é opcional.', 'Leve e só se a perna estiver boa.']])];
   return `<div class="m bl"><h1>${prox ? 'Semana que vem' : 'Esta semana'}</h1><p><strong>${dataCurta(seg)} a ${dataCurta(w.ds[6])}.</strong> ${onde}</p>${s.w > n ? '<button class="bt" data-a="aj" data-v="inicio">Começar outro bloco</button>' : ''}
-  <p class="peq">Corrida longa no</p>${segmentos('Dia da corrida longa', [[6,'Sábado',C.dias.g === 6],[0,'Domingo',C.dias.g === 0]], 'longa')}</div>
+  <p class="peq">Corrida longa no</p>${segmentos('Dia da corrida longa', [[6,'Sábado',D.g === 6],[0,'Domingo',D.g === 0]], 'longa')}</div>
   <div class="m"><div class="ls">${linhas}</div><button class="lk" data-a="prox" data-v="${prox ? '' : '1'}">${prox ? 'Ver esta semana' : `Ver a semana que vem, de ${dataCurta(R.somaDias(seg, 7))}`}</button></div>
-  <section class="m bl"><h2>Como os dois se encaixam</h2><div class="ls">${porque.map(([t, x]) => `<p><strong>${t}</strong> ${x}</p>`).join('')}</div>
-  <button class="bt vaz" data-a="estudos">Ver os estudos</button><button class="bt" data-a="aj" data-v="semana">Ajustar semana</button></section>`;
+  <section class="m bl"><h2>O que você quer mudar?</h2>${formPedido()}<button class="lk" data-a="abrirajuste">Outros ajustes</button></section>`;
 }
-export const telaEstudos = () => `${voltar()}<section class="m bl"><h1>Por que assim</h1><p>As regras do plano vêm destes estudos. Onde a prova é fraca, está escrito.</p><div>${ESTUDOS.map(e => `<article class="est"><h2>${e.t}</h2><p>${e.d}</p><p class="peq">${e.f}. <a href="${e.u}" target="_blank" rel="noopener">Ver o estudo</a></p></article>`).join('')}</div></section>`;
+export const telaEstudos = () => `${voltar('sairajuste', 'Ajustar')}<section class="m bl"><h1>Por que assim</h1><p>As regras do plano vêm destes estudos. Onde a prova é fraca, está escrito.</p><div>${ESTUDOS.map(e => `<article class="est"><h2>${e.t}</h2><p>${e.d}</p><p class="peq">${e.f}. <a href="${e.u}" target="_blank" rel="noopener">Ver o estudo</a></p></article>`).join('')}</div></section><section class="m bl"><h2>Estudos do músculo e da comida</h2><div>${BASE.map(b => `<details><summary>${b.t}</summary><p>${b.d} <a href="${b.u}" target="_blank" rel="noopener">Ver a fonte</a></p></details>`).join('')}</div></section>`;
 
 // ---------- musculação ----------
 const ordemTreino = () => {
   const a = ag(hoje()), seg = R.segunda(hoje());
   if (a.treino && !treinoFeito(hoje(), a.treino)) return a.treino;
-  return Object.keys(TREINOS).filter(t => C.dias[t] !== null).sort((x, y) => (C.dias[x]+6)%7 - (C.dias[y]+6)%7).find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || Object.keys(TREINOS)[0];
+  const D = diasEm(hoje()); return Object.keys(TREINOS).filter(t => D[t] !== null).sort((x, y) => (D[x]+6)%7 - (D[y]+6)%7).find(t => !M.S.treinos.some(x => x.t===t && x.d>=seg)) || Object.keys(TREINOS)[0];
 };
 const minTreino = (T, v = seriesHoje()) => Math.round(v < 3 ? 5 + (T.min-5)*v/3 : T.min);
 // Séries por exercício em cada bloco: "3", ou "3 e 2" quando os blocos diferem.
 const descanso = s => s < 100 ? `${s} s` : `${Math.floor(s/60)} min${s%60 ? ` ${s%60}` : ''}`.replace(/ min (\d+)$/, 'min$1');
 function textoTreino(t, d) {
-  const T = TREINOS[t], base = T.txt && !T.mudou ? T.txt : `${T.foco}.`, dia = C.dias[t], de = d || (dia === null ? null : [0,1,2,3,4,5,6].map(i => R.somaDias(R.segunda(hoje()), i)).find(x => dow(x) === dia));
+  const T = TREINOS[t], base = T.txt && !T.mudou ? T.txt : `${T.foco}.`, dia = diasEm(hoje())[t], de = d || (dia === null ? null : [0,1,2,3,4,5,6].map(i => R.somaDias(R.segunda(hoje()), i)).find(x => dow(x) === dia));
   const a = de && ag(de).corrida, z = de && ag(R.somaDias(de, 1)).corrida, perna = pernaDe(TREINOS, EX)[t];
   const fim = perna >= 3 && a?.tipo === 'l' ? ` Pare com ${T.rir} repetições sobrando: ${C.horas.corrida > C.horas.treino && C.horas.corrida >= 1080 ? 'à noite' : 'no mesmo dia'} tem corrida leve.`
     : perna < 3 && z?.tipo === 'q' ? ' A perna descansa para a corrida forte de amanhã.' : ` Use uma carga que ainda deixe ${T.rir} repetições sobrando.`;
   return base + fim;
 }
-// Hora de trocar de treino: o mesmo treino há 12 semanas ou, para quem anota o peso, a carga parada. O app nunca troca sozinho; "Agora não" cala o aviso por 2 semanas.
-export function horaDeTrocar() {
-  const S = M.S, h = hoje(), desde = C.prog?.d || C.inicio; if (!desde || (S.adiado && R.diff(S.adiado, h) < 14)) return null;
-  const sem = Math.floor(R.diff(desde, h)/7), exs = Object.values(TREINOS).flatMap(w => w.tri.flatMap(x => x.ex));
-  const motivo = sem >= 12 ? `Você está no mesmo treino há ${sem} semanas.` : C.carga && R.estagnou(S.treinos, exs, h) ? 'Nas últimas 3 semanas a carga parou de subir na maioria dos exercícios.' : null;
-  return motivo && `${motivo} Um treino novo dá outro estímulo ao corpo.`;
-}
-const avisoTroca = () => { const t = horaDeTrocar(); return t ? `<div class="m"><div class="nota"><p><strong>Hora de pensar em outro treino.</strong> ${t}</p><div class="linkis"><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button><button class="lk" data-a="adiar">Agora não</button></div></div></div>` : ''; };
 export function telaTreino() {
   const S = M.S, t = TREINOS[ui.treino] ? ui.treino : ordemTreino(), T = TREINOS[t], v = seriesHoje(), L = Object.keys(TREINOS); ui.mostrado = t;
   const lin = (x, e) => {
@@ -229,13 +221,13 @@ export function telaTreino() {
     const nota = [E.uni && `Por ${E.uni}`, g.sobe && g.kg ? `Suba para ${R.num(g.kg)} ${unidade(E)}` : u?.kg ? `Última vez: ${R.num(u.kg)} ${unidade(E)}, ${u.reps} rep` : E.dica || (E.uni ? '' : 'Ver como fazer')].filter(Boolean).join('. ');
     return `<button class="ln" data-a="ver" data-v="${e}">${linha(E.n, nota)}<em>${voltas(x, v)} × ${faixaTxt(E)}${E.u === 's' ? ' s' : ''}</em></button>`;
   };
-  const pares = T.tri.some(x => x.ex.length === 2), dia = C.dias[t];
+  const pares = T.tri.some(x => x.ex.length === 2), D = diasEm(hoje()), dia = D[t];
   return `${voltar()}<section class="painel az"><p class="qd">${dia === null ? 'Sem dia marcado' : `${DIAS[dia]}, ${hora(C.horas.treino)}`}, ${minTreino(T)} min</p><h1>${nomeTreino(t)}</h1><p>${textoTreino(t)}</p>
   <button class="bt claro" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? 'Continuar o treino aberto' : 'Começar treino'}</button>${S.sessao ? '' : `<button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button>`}</section>
-  <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${C.dias[k] === null ? 'sem dia' : CURTO[C.dias[k]]}`, k === t]), 'vertreino')}</div>${nota(avisoMedico())}${avisoTroca()}
+  <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${D[k] === null ? 'sem dia' : CURTO[D[k]]}`, k === t]), 'vertreino')}</div>${nota(avisoMedico())}
   ${T.tri.map(x => `<section class="m bl"><div class="cab"><h2>${esc(x.n)}</h2><span class="peq">descanso ${descanso(x.desc)}</span></div><div class="ls">${x.ex.map(e => lin(x, e)).join('')}</div></section>`).join('')}
   <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Durante o treino, toque em Ocupado e faça um de cada vez. ' : ''}${C.carga ? 'Carga e repetições' : 'As repetições'} você marca aqui; o relógio entra com tempo e batimentos. ${SILENCIO}</p>
-  <div class="linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div></div>`;
+  <div class="linkis"><button class="lk" data-a="aj" data-v="exercicios">Trocar exercícios</button><button class="lk" data-a="pedir">Mudar alguma coisa</button></div></div>`;
 }
 
 const SILENCIO = 'Com o iPhone no silencioso, o apito do descanso não toca.';
@@ -298,8 +290,8 @@ export function telaCorrida() {
     : `<p>${comoCorrer(c)}</p><p>Corra com o relógio. Depois, busque na Garmin ou registre à mão.</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}${nota(avisoMedico())}${nota(avisoDor())}
   <section class="m bl"><h2>Últimas corridas</h2>${S.corridas.length ? `<div class="ls">${S.corridas.slice(ui.todas ? -40 : -4).reverse().map(x => `<button class="ln" data-a="regcorrida" data-v="${x.d}">${linha(nome(x), `${R.ritmo(x.seg/x.km)} por km${x.fc ? `, ${x.fc} bpm` : ''}`)}<em>${R.num(x.km,2)} km</em></button>`).join('')}</div>` : '<p>Nenhuma corrida ainda. A primeira aparece aqui depois de registrar ou buscar na Garmin.</p>'}
   <div class="linkis"><button class="lk" data-a="regcorrida" data-v="">${S.corridas.length ? 'Registrar outra corrida' : 'Registrar corrida'}</button>${S.corridas.length > 4 && !ui.todas ? '<button class="lk" data-a="todascorridas">Ver mais</button>' : ''}</div></section>
-  <section class="m bl"><h2>Seu bloco de corrida</h2><p>${diasPadrao() ? 'Leve na segunda, forte na quarta e longa no fim de semana.' : `Por semana: ${juntar([C.dias.l !== null && 'uma leve', C.dias.q !== null && 'uma forte', 'uma longa'].filter(Boolean))}.`} O teste do fim acerta seus ritmos para o bloco seguinte.</p>
-  <div class="ls">${SEMANAS.map((w, i) => `<div class="sm ${s.w === i+1 ? 'hj' : ''}"><span class="nu">${i+1}</span><span><b>${w.g?.teste ? `Teste de 5 km${fds ? ' no fim de semana' : ''}` : w.q ? w.q.n : 'Só corridas leves'}</b><small>${sub(w)}</small></span><em>${R.num(kmSemana(w))} km</em></div>`).join('')}</div>
+  <section class="m bl"><h2>Seu bloco de corrida</h2><p>${diasPadrao() ? 'Leve na segunda, forte na quarta e longa no fim de semana.' : `Por semana: ${juntar([C.dias.l !== null && 'uma leve', C.dias.q !== null && 'uma forte', C.dias.g !== null && 'uma longa'].filter(Boolean)) || 'nenhuma corrida'}.`} O teste do fim acerta seus ritmos para o bloco seguinte.</p>
+  <div class="ls">${SEMANAS.map((w, i) => semanaReal(C, w, R.somaDias(C.inicio, 7*i))).map((w, i) => `<div class="sm ${s.w === i+1 ? 'hj' : ''}"><span class="nu">${i+1}</span><span><b>${w.g?.teste ? `Teste de 5 km${fds ? ' no fim de semana' : ''}` : w.q ? w.q.n : 'Só corridas leves'}</b><small>${sub(w)}</small></span><em>${R.num(kmSemana(w))} km</em></div>`).join('')}</div>
   <p class="peq">A soma não conta a corrida coringa.</p></section>
   <section class="m bl"><h2>Seus ritmos</h2><div class="ls">${Object.values(RITMOS).map(r => `<div class="ln">${linha(r.n, r.d)}<em>${r.f.map(R.ritmo).join(' a ')}</em></div>`).join('')}</div>${semTempos(C) ? `<p><strong>Estes ritmos são de exemplo</strong>, para 5 km em ${relogio(C.marca[5])} e 10 km em ${relogio(C.marca[10])}. Coloque os seus tempos antes de seguir.</p>` : ''}<div class="linkis"><button class="lk" data-a="aj" data-v="marca">${semTempos(C) ? 'Colocar meus tempos' : 'Atualizar meus tempos'}</button><button class="lk" data-a="abrirajuste" data-v="corrida">Ajustar corrida</button></div></section>
   <section class="m bl"><h2>Os próximos blocos</h2><div class="ls">${BLOCOS.map(([n, x], i) => `<p><strong>${i+1}. ${n}.</strong> ${x}</p>`).join('')}</div></section>`;
@@ -349,8 +341,7 @@ export function telaEvolucao() {
   ${outro ? `<div class="nota"><strong>Sua média agora é ${R.num(outro)} kg.</strong> A dieta foi calculada para ${R.num(C.perfil.kg)} kg.<br><button class="lk" data-a="repesar" data-v="${outro}">Refazer a conta</button></div>` : ''}
   ${SEMCONTA ? '' : `<div class="nota">${c ? `<strong>${t<0 ? `Perdendo ${R.num(-t,2)} kg por semana.` : `Ganhando ${R.num(t,2)} kg por semana.`}</strong> ${c.txt}${novo !== null ? `<br><button class="lk" data-a="calibrar" data-v="${novo}">${novo > C.kcal ? 'Somar' : 'Tirar'} ${Math.abs(novo-C.kcal)} kcal por dia</button>` : ''}` : `${espera ? `A conta da dieta mudou em ${dataCurta(C.perfil.d)}. ` : ''}Com 2 semanas e pelo menos 4 pesagens${espera ? ' novas' : ''}, digo aqui se vale ajustar a comida.`}</div>`}</section>
   ${S.treinos.length ? `<section class="m bl"><h2>Treinos feitos</h2><div class="ls">${S.treinos.slice(-8).reverse().map(x => `<div class="ln">${linha(nomeTreino(x.t), `${dataCurta(x.d)}, ${minutos(x)} min${x.fc ? `, ${x.fc} bpm` : ''}`)}<button class="lk" data-a="apagartreino" data-v="${+x.id}">Apagar</button></div>`).join('')}</div></section>` : ''}
-  <section class="m bl"><h2>Seu plano</h2><p>Seus dados, treinos, corridas, comida e horários mudam quando você quiser.</p><button class="bt" data-a="abrirajuste" data-v="rotina">Ajustar plano</button><button class="bt vaz" data-a="iphone">Trazer do app Saúde</button></section>
-  <section class="m bl"><h2>Cópia de segurança</h2><p>${temChave() ? 'Os dados ficam neste aparelho. Com a IA ligada, seu pedido, o plano e a tendência do peso vão para a Anthropic.' : 'Os dados ficam só neste aparelho.'} ${S.backup ? `Última cópia: ${dataCurta(S.backup)}.` : 'Guarde uma cópia de vez em quando.'}</p><div class="dupla"><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt vaz" data-a="importar">Restaurar</button></div><input type="file" id="arq" accept=".json,application/json" hidden>${estragada() ? '<p class="peq">Guardei à parte registros antigos que não consegui ler.</p><div class="linkis"><button class="lk" data-a="salvarestragada">Salvar em um arquivo</button><button class="lk" data-a="apagarestragada">Apagar</button></div>' : ''}</section>
-  <section class="m bl"><h2>Estudos do músculo e da comida</h2><div>${BASE.map(b => `<details><summary>${b.t}</summary><p>${b.d} <a href="${b.u}" target="_blank" rel="noopener">Ver a fonte</a></p></details>`).join('')}</div>
-  <p class="peq">Este plano é uma orientação geral e não substitui médico ou nutricionista. Dor no peito, tontura ou falta de ar fora do normal: pare e procure atendimento. Notou um caroço, uma dor que não passa ou outra mudança no corpo? Mostre a um médico.</p></section>`;
+  <section class="m bl"><h2>Seu plano</h2><p>Seus dados, treinos, corridas, comida e horários mudam quando você quiser.</p><button class="bt" data-a="abrirajuste">Ajustar plano</button></section>
+  <section class="m bl"><h2>Cópia de segurança</h2><p>Os dados ficam só neste aparelho. ${S.backup ? `Última cópia: ${dataCurta(S.backup)}.` : 'Guarde uma cópia de vez em quando.'}</p><div class="dupla"><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt vaz" data-a="importar">Restaurar</button></div><input type="file" id="arq" accept=".json,application/json" hidden>${estragada() ? '<p class="peq">Guardei à parte registros antigos que não consegui ler.</p><div class="linkis"><button class="lk" data-a="salvarestragada">Salvar em um arquivo</button><button class="lk" data-a="apagarestragada">Apagar</button></div>' : ''}</section>
+  <section class="m bl"><p class="peq">Este plano é uma orientação geral e não substitui médico ou nutricionista. Dor no peito, tontura ou falta de ar fora do normal: pare e procure atendimento. Notou um caroço, uma dor que não passa ou outra mudança no corpo? Mostre a um médico.</p></section>`;
 }

@@ -2,12 +2,12 @@
 import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, SEMCONTA, aplicar, opcoesTroca, encaixar, faixaTxt, nomeTreino } from './plano.js';
 import * as R from './regras.js';
 import { propor, Recusa } from './ajustes.js';
-import { telaAjustar, telaIphone, telaGarmin, telaPerfil, telaMontar, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
+import { telaAjustar, telaGarmin, telaPerfil, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
 import { validar } from './copia.js';
-import { M, ilegivel, ESTRAGADA, estragada, recarregar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
+import { M, ilegivel, ESTRAGADA, estragada, recarregar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, diasEm, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
   telaHoje, telaSemana, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao, telaEstudos } from './telas.js';
 
-const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:telaEvolucao, treino:telaTreino, corrida:telaCorrida, estudos:telaEstudos, garmin:telaGarmin, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil, montar:telaMontar };
+const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:telaEvolucao, treino:telaTreino, corrida:telaCorrida, estudos:telaEstudos, garmin:telaGarmin, ajustar:telaAjustar, perfil:telaPerfil };
 const FUNDO = '#E9ECEE', AZUL = '#2340C7';
 
 // Na sessão, os botões mudam de função no mesmo lugar da tela. Logo depois de cada troca, um segundo toque não vale.
@@ -15,8 +15,8 @@ let trocou = 0; const RAPIDO = ['feita','pular','voltar','semcarga'];
 function desenhar(topo) {
   if (ui.aba === 'sessao') trocou = performance.now();
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
-  // Nas telas de dentro, a aba marcada é a de onde a pessoa veio. Perfil, questionário e treino aberto ocupam a tela toda.
-  const foco = ['sessao','perfil','montar'].includes(ui.aba), descansa = ui.aba === 'sessao' && !!S.sessao.desc, tela = $('#tela'), aba = ABAS[ui.aba] ? ui.aba : ui.de;
+  // Nas telas de dentro, a aba marcada é a de onde a pessoa veio. Perfil e treino aberto ocupam a tela toda.
+  const foco = ['sessao','perfil'].includes(ui.aba), descansa = ui.aba === 'sessao' && !!S.sessao.desc, tela = $('#tela'), aba = ABAS[ui.aba] ? ui.aba : ui.de;
   const at = document.activeElement?.closest?.('#tela [data-a], #abas [data-a]'), volta = at && [at.dataset.a, at.dataset.v || ''];
   document.body.classList.toggle('foco', foco); document.body.classList.toggle('azul', descansa);
   $('meta[name=theme-color]').content = descansa ? AZUL : FUNDO;
@@ -123,7 +123,7 @@ const acoes = {
   voltaraba:() => ir(ui.de),
   dia:v => { ui.dia = v; desenhar(); },
   prox:v => { ui.prox = !!v; desenhar(true); },
-  longa:v => { try { if (C.dias.g !== +v) ajustar(propor(C, [{ op:'mover', p:{ item:'g', dia:+v } }], hoje()).c, `Corrida longa no ${+v ? 'sábado' : 'domingo'}`); desenhar(); } catch (e) { if (!(e instanceof Recusa)) throw e; avisar(e.message); } },
+  longa:v => { try { if (C.dias.g !== +v || diasEm(R.somaDias(hoje(), ui.prox ? 7 : 0)).g !== +v) ajustar(propor(C, [{ op:'mover', p:{ item:'g', dia:+v } }], hoje()).c, `Corrida longa no ${+v ? 'sábado' : 'domingo'}`); desenhar(); } catch (e) { if (!(e instanceof Recusa)) throw e; avisar(e.message); } },
   vercorrida:v => { ui.corrida = v || null; ui.todas = false; ir('corrida'); },
   todascorridas:() => { ui.todas = true; desenhar(); },
   estudos:() => ir('estudos'), garmin:() => { if (ui.busca === 2) ui.busca = 0; ir('garmin'); },
@@ -189,7 +189,6 @@ document.addEventListener('focusin', e => { if (e.target.matches?.('.passo input
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c;
   if (c === 'ex') { ui.ex = t.value || null; delete ui.ponto.carga; desenhar(); }
-  if (t.id === 'arqsaude' && t.files[0]) { const f = t.files[0]; acoesAjuste.lerSaude(f).finally(() => { t.value = ''; }); }
   if (t.id === 'arq' && t.files[0]) {
     try {
       copia = validar(JSON.parse(await t.files[0].text()), hoje());
@@ -246,7 +245,7 @@ function teclado() {
 }
 vv?.addEventListener('resize', teclado); vv?.addEventListener('scroll', teclado);
 
-acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar });
+acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar, opcoes:acoes.opcoes });
 desenhar();
 if (ilegivel) folha('<h2>Não consegui ler seus registros</h2><p>O que estava guardado neste aparelho veio com defeito, e o app abriu vazio. ' + (ilegivel.guardada ? 'O original não foi apagado: ficou guardado à parte.' : '<strong>Não consegui guardar o original. Salve em um arquivo agora, antes de usar o app.</strong>') + '</p><p>Se você tem uma cópia de segurança, restaure em Evolução.</p><button class="bt" data-a="paracopia">Ir para Cópia de segurança</button><button class="bt vaz" data-a="salvarestragada">Salvar o original em um arquivo</button>');
 navigator.storage?.persist?.().catch(() => {});

@@ -8,7 +8,9 @@ import { lerPerfil, semConta, semCorte, metas, planos, piso, faixaProt, limites 
 export const PADRAO = {
   inicio:null, marca:{ 5:1800, 10:3781 }, volume:100, // marca: tempos de exemplo, em segundos. O 3781, quebrado, não coincide com o de ninguém
   dias:{ A:1, B:2, C:4, D:null, E:null, F:null, l:1, q:3, x:5, g:6 },
-  prog:null, tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
+  sem:{}, // o que vale só para uma semana: { segunda-feira: { item: dia ou null } }
+  km:{}, // distância escolhida para a leve, a coringa e a longa
+  tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
   carga:false, // anotar o peso de cada série; desligado, o treino pede só as repetições
   perfil:null, plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
   horas:{ cafe:420, almoco:780, lanche:990, jantar:1200, treino:720, corrida:1140, longao:480 },
@@ -20,10 +22,12 @@ export const PARTE_CORPO = { joelho:'Joelho', ombro:'Ombro', lombar:'Lombar', pu
 export const FOCOS = { peito:['Peito',['peito']], costas:['Costas',['costas']], ombro:['Ombro',['ombro','ombrot']], braco:['Braço',['bic','tri']], perna:['Coxa',['quad','post']], gluteo:['Glúteo',['glut']], abdomen:['Abdômen',['abd']] };
 export const PARENTE = { quad:['glut','post'], post:['glut','quad'], glut:['post','quad'], pant:['canela','post'], canela:['pant'], peito:['tri','ombro'], costas:['ombrot','bic'], ombro:['ombrot','peito'], ombrot:['costas','ombro'], bic:['costas'], tri:['peito'], abd:['glut'] };
 export const APARELHO = { barra:'barra', maq:'máquina', polia:'polia', hal:'halteres', corpo:'peso do corpo' };
-// Letras possíveis. O plano usa A, B e C, e a pessoa pode somar D e E, curtos e só de superiores; um treino montado no questionário usa de A até a sexta.
+// Letras possíveis. O plano usa A, B e C, e a pessoa pode somar D e E, curtos e só de superiores. A F só existe em registros antigos.
 // Registros antigos podem ter a letra D, do treino extra que saiu do plano: o nome continua valendo.
 export const LETRAS = ['A','B','C','D','E','F'];
-export const letrasDe = c => c.prog ? Object.keys(c.prog.T) : [...Object.keys(T.TREINOS), ...Object.keys(T.EXTRAS).filter(t => c.dias[t] !== null)];
+export const letrasDe = c => [...Object.keys(T.TREINOS), ...Object.keys(T.EXTRAS).filter(t => c.dias[t] !== null || Object.values(c.sem || {}).some(s => s[t] != null))];
+// Dias de uma semana: os de sempre, com o que a pessoa mudou só naquela. seg: a segunda-feira, AAAA-MM-DD.
+export const diasDaSemana = (c, seg) => ({ ...c.dias, ...(c.sem?.[seg] || {}) });
 export const nomeTreino = t => `Musculação ${t}`;
 // Corridas da semana. A coringa é opcional e não entra na soma dos quilômetros.
 export const CORRIDAS = { l:'Corrida leve', q:'Corrida forte', x:'Corrida coringa', g:'Corrida longa' };
@@ -39,7 +43,7 @@ export function secao(EX, ex) {
 }
 export const DIAS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 
-// Nomes digitados pelo usuário (ou pelo assistente) entram direto nas telas, então perdem qualquer marcação aqui.
+// Nomes digitados pelo usuário entram direto nas telas, então perdem qualquer marcação aqui.
 export const limpo = (s, n = 44) => String(s ?? '').replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (x, a, b, p) => { const n = Number(x); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : p; };
 
@@ -93,7 +97,7 @@ export function melhorTroca(EX, de, c, ctx) {
 const qualquerUm = (EX, de, c, ctx, semPerna) => { const l = candidatos(EX, de, c, { ...ctx, musculos:Object.keys(MUSCULOS) }), cima = l.find(x => !PERNA.includes(EX[x.e].m)); return (PERNA.includes(EX[de].m) ? l[0] : cima || (semPerna ? null : l.find(x => !EX[x.e].c) || l[0]))?.e; };
 const outros = (tri, j) => tri.ex.filter((_, k) => k !== j), doTreino = t => t.tri.flatMap(x => x.ex);
 function montarTreinos(EX, c) {
-  const TODOS = { ...T.TREINOS, ...T.EXTRAS }, BASE = c.prog ? c.prog.T : Object.fromEntries(letrasDe(c).map(t => [t, TODOS[t]])), L = Object.keys(BASE), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`, extra = t => !c.prog && !!T.EXTRAS[t];
+  const TODOS = { ...T.TREINOS, ...T.EXTRAS }, BASE = Object.fromEntries(letrasDe(c).map(t => [t, TODOS[t]])), L = Object.keys(BASE), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`, extra = t => !!T.EXTRAS[t];
   // 1. foco: troca isolados de músculos pequenos, um por treino. D e E nunca recebem perna, e não mudam a conta que decide a troca em A, B e C.
   if (c.foco) {
     const ms = FOCOS[c.foco][1], quantos = (m, t0) => L.filter(t => extra(t0) || !extra(t)).reduce((s, t) => s + doTreino(W[t]).filter(e => EX[e].m === m).length, 0);
@@ -114,7 +118,7 @@ function montarTreinos(EX, c) {
   for (const t of L) {
     const w = W[t], b = BASE[t]; w.n = nomeTreino(t); w.mudou = false;
     w.tri.forEach((x, i) => {
-      x.dv = c.prog ? x.dv || 0 : 0; if (c.desc[`${t}-${i}`]) x.desc = num(c.desc[`${t}-${i}`], 20, 240, x.desc);
+      x.dv = 0; if (c.desc[`${t}-${i}`]) x.desc = num(c.desc[`${t}-${i}`], 20, 240, x.desc);
       if (x.ex.join() !== b.tri[i].ex.join()) { w.mudou = true; x.n = secao(EX, x.ex); }
     });
     // D e E são curtos de propósito: o tempo escolhido pode encurtar os dois, nunca esticar.
@@ -156,15 +160,19 @@ function montarRitmos(c) {
 }
 // O volume muda a leve, a coringa e a longa. A forte e o teste de 5 km ficam como estão. Sem dia marcado, a corrida sai da semana.
 function montarSemanas(c) {
-  const meio = x => Math.round(x*2)/2, v = c.volume/100, tem = k => c.dias[k] !== null;
-  const aj = w => { w = structuredClone(w); for (const k of ['l','x','g']) if (w[k] && !w[k].teste) w[k].km = meio(w[k].km*v); for (const k of ['l','q','x']) if (!tem(k)) w[k] = null; return w; };
-  return { SEMANAS:T.SEMANAS.map(aj), ZERO:aj(T.ZERO), MANUTENCAO:aj(T.MANUTENCAO) };
+  const meio = x => Math.round(x*2)/2, v = c.volume/100, tem = k => c.dias[k] !== null || Object.values(c.sem).some(s => s[k] != null), da = i => dia(Date.parse(c.inicio || T.INICIO) + i*SEM);
+  // Distância escolhida pela pessoa: fixa, ou crescendo meio quilômetro por semana até o teto. A semana do teste de 5 km fica como está.
+  const escolhida = (e, seg) => e.ate ? Math.min(e.ate, e.km + Math.max(0, Math.round((Date.parse(seg) - Date.parse(e.desde))/SEM))/2) : e.km;
+  const aj = (w, seg) => { w = structuredClone(w); const teste = !!w.g?.teste; for (const k of ['l','x','g']) if (w[k] && !w[k].teste) w[k].km = !teste && c.km[k] ? escolhida(c.km[k], seg) : meio(w[k].km*v); for (const k of ['l','q','x','g']) if (!tem(k)) w[k] = null; return w; };
+  return { SEMANAS:T.SEMANAS.map((w, i) => aj(w, da(i))), ZERO:aj(T.ZERO, da(-1)), MANUTENCAO:aj(T.MANUTENCAO, da(T.SEMANAS.length)) };
 }
 const SEM = 7*864e5, seg = s => { const t = Date.parse(s); return t - (new Date(t).getUTCDay()+6)%7*864e5; }, dia = t => new Date(t).toISOString().slice(0,10);
 export const segundaDe = s => dia(seg(s));
 // Segunda em que o bloco começa para quem abre o app pela primeira vez: a do plano aprovado, se ainda não passou da primeira semana.
 // Depois disso, a desta semana; de sexta a domingo, a da semana seguinte.
 export function inicioPara(hoje) { const s = seg(hoje), i = Date.parse(T.INICIO); if (s <= i) return T.INICIO; return dia((Date.parse(hoje) - s)/864e5 >= 4 ? s + SEM : s); }
+// A semana do bloco como vai acontecer, com a distância ou a falta que valem só para ela.
+export function semanaReal(c, w, seg) { const s = c.sem[seg]; if (!s || w.g?.teste) return w; const x = { ...w }; for (const k of ['l','q','x','g']) if (s[k] === null) x[k] = null; else if (s.km?.[k] && x[k]) x[k] = { ...x[k], km:s.km[k] }; return x; }
 // Quilômetros da semana, sem a coringa.
 export const kmSemana = w => (w.q?.km || 0) + (w.l?.km || 0) + (w.g?.km || 0);
 
@@ -219,42 +227,27 @@ function montarSup(c) {
   return [...T.SUPLEMENTOS.filter(x => !c.sup.fora.includes(x.id)), ...Object.entries(c.sup.meus).map(([id, x]) => ({ id, n:x.n, q:x.q || 'Conforme o rótulo', v:'Incluído por você', d:'Confira no rótulo a dose e se há cafeína somada à do shot e do café.' }))];
 }
 
-// ---------- treino montado ----------
-export const OBJETIVOS = { gordura:'Perder gordura sem perder músculo', massa:'Ganhar massa muscular', forca:'Ficar mais forte', condic:'Condicionamento e resistência' };
-export const NIVEIS = { ini:'Menos de 6 meses', int:'De 6 meses a 2 anos', av:'Mais de 2 anos' };
-export const ESTILOS = { dupla:'Pares na mesma seção', serie:'Séries tradicionais', trinca:'Trincas' };
-// O treino gerado fica guardado inteiro, como foi aprovado na prévia. Aqui ele é conferido peça por peça.
-function lerProg(x, EX) {
-  if (!x || typeof x !== 'object' || !OBJETIVOS[x.obj] || !NIVEIS[x.nivel] || !ESTILOS[x.estilo] || !x.T || typeof x.T !== 'object') return null;
-  const L = Object.keys(x.T); if (L.length < 2 || L.length > 6 || L.some((t, i) => t !== LETRAS[i])) return null;
-  const T = {};
-  for (const t of L) {
-    const w = x.T[t], tri = (Array.isArray(w?.tri) ? w.tri : []).slice(0, 10).map(g => ({ n:limpo(g?.n, 60), desc:num(g?.desc, 20, 240, 90), ex:(Array.isArray(g?.ex) ? [...new Set(g.ex)] : []).filter(e => typeof e === 'string' && Object.hasOwn(EX, e)).slice(0, 3), dv:Math.round(num(g?.dv, -1, 2, 0)) })).filter(g => g.ex.length);
-    if (!tri.length) return null;
-    T[t] = { foco:limpo(w.foco, 60) || 'Treino', min:Math.round(num(w.min, 10, 120, 45)), tri };
-  }
-  return { obj:x.obj, nivel:x.nivel, estilo:x.estilo, min:Math.round(num(x.min, 20, 90, 45)), d:/^\d{4}-\d\d-\d\d$/.test(x.d) ? x.d : null, T };
-}
 // Quanto cada treino cansa a perna, de 0 a 4. Serve para não pôr perna pesada na véspera da corrida forte e da longa.
 export const pernaDe = (T, EX) => Object.fromEntries(Object.entries(T).map(([t, w]) => [t, Math.min(4, Math.round(w.tri.flatMap(x => x.ex).reduce((s, e) => s + (['quad','post','glut'].includes(EX[e]?.m) ? (EX[e].c ? 1.5 : .5) : 0), 0)))]));
 
 // ---------- tudo junto ----------
-// Deixa os ajustes sempre em um formato válido, venham do app, de uma cópia antiga ou do assistente.
+// Deixa os ajustes sempre em um formato válido, venham do app ou de uma cópia antiga.
 // Ajustes da versão antiga, que girava em torno de uma prova. O que é da pessoa continua: comida, perfil, horários, tempos de corrida,
 // dores, equipamento e tempo por treino. O que valia só para os treinos antigos sai, e entra o plano de 6 semanas.
 export const eAntigo = x => !!x && typeof x === 'object' && 'prova' in x;
 function converter({ prova, km, dfixo, ...x }) {
-  return { ...x, inicio:T.INICIO, dias:{ ...PADRAO.dias, g:x.dias?.g === 0 ? 0 : 6 }, prog:null, foco:null, slots:{}, faixa:{}, desc:{}, horas:{ ...x.horas, ...(x.horas?.longao === 420 ? { longao:PADRAO.horas.longao } : {}) } };
+  return { ...x, inicio:T.INICIO, dias:{ ...PADRAO.dias, g:x.dias?.g === 0 ? 0 : 6 }, foco:null, slots:{}, faixa:{}, desc:{}, horas:{ ...x.horas, ...(x.horas?.longao === 420 ? { longao:PADRAO.horas.longao } : {}) } };
 }
 export function arrumar(x = {}) {
   if (eAntigo(x)) x = converter(x);
+  // Treino montado no antigo questionário não existe mais: quem tinha um volta para os treinos e os dias do plano.
+  if (x.prog && typeof x.prog === 'object') x = { ...x, dias:{ ...PADRAO.dias, ...Object.fromEntries(['l','q','x','g'].filter(k => x.dias && k in x.dias).map(k => [k, x.dias[k]])) }, slots:{}, faixa:{}, desc:{} };
   const c = structuredClone(PADRAO), o = (v, k) => v && typeof v === 'object' ? v : k, dow = (v, p) => v === null ? null : Number.isInteger(v) && v >= 0 && v <= 6 ? v : p;
   if (/^\d{4}-\d\d-\d\d$/.test(x.inicio) && !Number.isNaN(Date.parse(x.inicio))) c.inicio = segundaDe(x.inicio);
   const m5 = num(x.marca?.[5], 780, 3600, null), m10 = num(x.marca?.[10], 1620, 7800, null);
   if (x.marca && (m5 || m10)) { c.marca = {}; if (x.marca[5] && m5) c.marca[5] = m5; if (x.marca[10] && m10) c.marca[10] = m10; if (!c.marca[5] && !c.marca[10]) c.marca = structuredClone(PADRAO.marca); }
   c.volume = num(x.volume, 60, 120, 100);
   for (const k in c.dias) if (x.dias && k in x.dias) c.dias[k] = dow(x.dias[k], c.dias[k]);
-  if (c.dias.g === null) c.dias.g = PADRAO.dias.g;
   c.tempo = x.tempo ? num(x.tempo, 15, 75, null) : null;
   c.foco = FOCOS[x.foco] ? x.foco : null; c.poupar = Object.keys(PARTE_CORPO).filter(k => x.poupar?.includes?.(k)); if (EQUIP[x.equip]) c.equip = x.equip; c.carga = x.carga === true;
   for (const [k, e] of Object.entries(o(x.ex, {}))) if (/^m\d+$/.test(k) && MUSCULOS[e.m] && limpo(e.n)) {
@@ -262,12 +255,14 @@ export function arrumar(x = {}) {
     c.ex[k] = { n:limpo(e.n), r:[a, num(e.r?.[1], a, 180, a+4)], p:num(e.p, 0, 20, 2), u:['kg','hal','corpo','s'].includes(e.u) ? e.u : 'kg', d:limpo(e.d, 240) || 'Exercício que você cadastrou.', m:e.m, s:(e.s || []).filter?.(s => MUSCULOS[s] && s !== e.m) || [], q:APARELHO[e.q] ? e.q : 'maq', c:e.c ? 1 : 0, x:(e.x || []).filter?.(s => PARTE_CORPO[s]) || [], meu:1 };
   }
   const EX = { ...T.EX, ...c.ex };
-  // Treino montado no questionário. Letras fora dele ficam sem dia.
-  c.prog = lerProg(x.prog, EX); const L = letrasDe(c); for (const t of LETRAS) if (!L.includes(t) || (!c.prog && !T.TREINOS[t] && !T.EXTRAS[t])) c.dias[t] = null;
-  if (!c.prog && c.dias.D === null) c.dias.E = null; // a E é o quinto dia, só existe depois da D
-  if (L.every(t => c.dias[t] === null)) L.forEach((t, i) => { c.dias[t] = PADRAO.dias[t] ?? i; });
+  c.dias.F = null;
   // Duas corridas no mesmo dia não existem: a coringa é a que cede.
   if (['l','q','g'].some(k => c.dias[k] === c.dias.x)) c.dias.x = null;
+  // O que vale só para uma semana: guarda as 8 mais novas e só o que é diferente dos dias de sempre.
+  for (const [k, s] of Object.entries(o(x.sem, {})).sort().slice(-8)) if (/^\d{4}-\d\d-\d\d$/.test(k) && !Number.isNaN(Date.parse(k)) && segundaDe(k) === k && s && typeof s === 'object') { const u = {}; for (const i in c.dias) if (i in s && dow(s[i], undefined) !== undefined && s[i] !== c.dias[i]) u[i] = s[i]; const m = Object.fromEntries(['l','x','g'].filter(i => typeof s.km?.[i] === 'number' && s.km[i] >= 1 && s.km[i] <= 30).map(i => [i, s.km[i]])); if (Object.keys(m).length) u.km = m; if (Object.keys(u).length) c.sem[k] = u; }
+  for (const [seg, s] of Object.entries(c.sem)) for (const L of [LETRAS, ['l','q','g','x']]) for (let volta = 0; volta < 8; volta++) { const d = { ...c.dias, ...s }, a = L.find((k, i) => d[k] != null && L.slice(i+1).some(z => d[z] === d[k])); if (!a) break; const b = L.find(z => z !== a && d[z] === d[a]), sai = [a, b].find(k => k in s && s[k] !== null); if (!sai) { s[b] = null; continue; } delete s[sai]; }
+  for (const k of Object.keys(c.sem)) if (!Object.keys(c.sem[k]).length) delete c.sem[k];
+  for (const k of ['l','x','g']) { const e = x.km?.[k], ok = v => typeof v === 'number' && v >= 1 && v <= 30; if (ok(e?.km)) c.km[k] = { km:e.km, ...(ok(e.ate) && e.ate > e.km && /^\d{4}-\d\d-\d\d$/.test(e.desde) && !Number.isNaN(Date.parse(e.desde)) ? { ate:e.ate, desde:segundaDe(e.desde) } : {}) }; }
   for (const [k, e] of Object.entries(o(x.slots, {}))) if (/^[A-F]-\d-\d$/.test(k) && EX[e]) c.slots[k] = e;
   for (const [k, f] of Object.entries(o(x.faixa, {}))) if (EX[k]) { const a = num(f.r?.[0], 1, 120, EX[k].r[0]); c.faixa[k] = { r:[a, num(f.r?.[1], a, 180, EX[k].r[1])], p:num(f.p, 0, 20, EX[k].p) }; }
   for (const [k, s] of Object.entries(o(x.desc, {}))) if (/^[A-F]-\d$/.test(k)) c.desc[k] = num(s, 20, 240, 90);
@@ -285,7 +280,7 @@ export function arrumar(x = {}) {
   return c;
 }
 export function montar(c) {
-  const E = Object.fromEntries(Object.entries({ ...T.EX, ...c.ex }).map(([k, e]) => [k, { ...e, ...(!c.prog && T.FAIXAS[k] ? { r:T.FAIXAS[k] } : {}), ...c.faixa[k] }]));
+  const E = Object.fromEntries(Object.entries({ ...T.EX, ...c.ex }).map(([k, e]) => [k, { ...e, ...(T.FAIXAS[k] ? { r:T.FAIXAS[k] } : {}), ...c.faixa[k] }]));
   const P = { EX:E, RITMOS:montarRitmos(c), ...montarSemanas(c), ...montarComida(c), SUPLEMENTOS:montarSup(c), PLANOS:planosDe(c), REFS:REFS[c.refs] };
   P.TREINOS = montarTreinos(E, c); return P;
 }

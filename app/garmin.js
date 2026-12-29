@@ -2,7 +2,27 @@
 // ele guarda a chave, faz as chamadas e copia as respostas; a pessoa cola aqui. O app nunca vê a chave.
 // Os nomes dos campos vêm da documentação oficial, lida em 28/12/2026
 // (https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). As atividades já foram lidas com uma chave de verdade; sono e coração, ainda não.
-import { lerData, isoDia } from './saude.js';
+const MES = { jan:0, fev:1, feb:1, mar:2, abr:3, apr:3, mai:4, may:4, jun:5, jul:6, ago:7, aug:7, set:8, sep:8, out:9, oct:9, nov:10, dez:11, dec:11 };
+const p2 = n => String(n).padStart(2,'0');
+export const isoDia = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`; };
+
+// O Atalhos escreve a data conforme o idioma e o formato escolhido; aqui valem os mais comuns.
+export function lerData(s) {
+  // Data por extenso tem umas 75 letras. Procurar uma dentro de um texto enorme e sem espaços travaria a tela.
+  s = String(s ?? ''); if (s.length > 120) return NaN; s = s.normalize('NFKC').replace(/[  ]/g, ' ').trim(); let m;
+  if ((m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?\s*(Z|[+-]\d\d:?\d\d)?$/.exec(s))) {
+    const z = m[7]; if (!z) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)).getTime();
+    return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]||'00'}${z === 'Z' ? 'Z' : z.slice(0,3)+':'+z.slice(-2)}`);
+  }
+  const h = /(\d{1,2})[:h](\d\d)(?::(\d\d))?\s*([ap])?\.?\s*m?/i.exec(s); if (!h) return NaN;
+  let H = +h[1]; if (h[4]) H = H%12 + (h[4].toLowerCase() === 'p' ? 12 : 0);
+  const d = s.slice(0, h.index); let a, me, di;
+  if ((m = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(d))) { [di, me, a] = [+m[1], m[2]-1, +m[3]]; if (me > 11) [di, me] = [me+1, di-1]; }
+  else if ((m = /(\d{1,2})\s+(?:de\s+)?([a-zç]{3})[a-zç]*\.?,?\s+(?:de\s+)?(\d{4})/i.exec(d))) [di, me, a] = [+m[1], MES[m[2].toLowerCase()], +m[3]];
+  else if ((m = /([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i.exec(d))) [di, me, a] = [+m[2], MES[m[1].toLowerCase()], +m[3]];
+  else return NaN;
+  if (me === undefined) return NaN; return new Date(a < 100 ? 2000+a : a, me, di, H, +h[2], +(h[3]||0)).getTime();
+}
 
 // O atalho cola as respostas uma embaixo da outra. Aqui cada bloco { } ou [ ] é separado, com ou sem texto entre eles.
 // Texto quebrado faz a leitura recomeçar em cada colchete. Para um texto enorme não travar a tela, há um limite de letras
@@ -26,7 +46,7 @@ export function blocosJson(txt) {
 }
 const n = (x, a, b) => typeof x === 'number' && Number.isFinite(x) && x >= a && x <= b ? x : null, dia = x => /^\d{4}-\d\d-\d\d$/.test(String(x ?? '').slice(0, 10)) ? String(x).slice(0, 10) : null;
 
-// Devolve corridas e treinos de força no mesmo formato do app Saúde, para usar a mesma conferência, e os sinais do corpo por dia.
+// Devolve corridas, treinos de força e os sinais do corpo por dia.
 export function lerGarmin(txt) {
   const corridas = [], forca = [], S = {}, vistos = new Set(); let atividades = 0;
   const sinal = (d, x) => { if (!d) return; const l = Object.entries(x).filter(([, v]) => v !== null); if (l.length) Object.assign(S[d] ||= { d }, Object.fromEntries(l)); };
@@ -58,4 +78,23 @@ export function lerGarmin(txt) {
 export function juntarSinais(velhos, novos) {
   const m = new Map((velhos || []).map(x => [x.d, x])); for (const x of novos) m.set(x.d, { ...m.get(x.d), ...x });
   return [...m.values()].sort((a, b) => a.d < b.d ? -1 : 1).slice(-60);
+}
+
+// ---------- juntar com o que já está no app ----------
+// letraDoDia recebe o dia e os treinos que já vão entrar. fora: treinos de força que não entram, com o motivo.
+// Devolve o que entra de novo. Corridas do mesmo dia: fica a mais longa. Nada digitado por você é trocado sem marcar.
+export function cruzar(lido, S, letraDoDia) {
+  const novas = new Map(); for (const c of lido.corridas) { const x = novas.get(c.d); if (!x || c.km > x.km) novas.set(c.d, c); }
+  const corridas = [...novas.values()].map(c => { const ja = S.corridas.find(x => x.d === c.d), igual = ja && Math.abs(ja.km-c.km) < .05 && Math.abs(ja.seg-c.seg) < 15 && (ja.fc || null) === (c.fc || null); return { ...c, ja, igual, marcar:!ja || !!ja.ini }; }).filter(c => !c.igual);
+  const treinos = [], vistos = new Set(), fora = [];
+  for (const t of S.treinos) { const w = lido.forca?.find(f => f.d === t.d || (f.ini < t.fim && f.fim > t.ini)), fc = w?.fc; if (w) vistos.add(w); if (fc && fc !== t.fc) treinos.push({ id:t.id, d:t.d, t:t.t, fc, fcmax:w?.fcmax || null, novo:false }); }
+  for (const w of lido.forca || []) { const d = w.d || isoDia(w.ini); if (vistos.has(w) || S.treinos.some(t => t.d === d)) continue; if (w.fim-w.ini <= 10*6e4) { fora.push({ d, por:'curto' }); continue; } if (treinos.some(t => t.novo && t.d === d)) { fora.push({ d, por:'dia' }); continue; }
+    const l = letraDoDia(d, treinos.filter(t => t.novo)); if (!l) fora.push({ d, por:'semana' }); else treinos.push({ id:w.ini, d, t:l, ini:w.ini, fim:w.fim, fc:w.fc || null, fcmax:w.fcmax || null, novo:true }); }
+  return { corridas:corridas.sort((a, b) => a.d < b.d ? 1 : -1), treinos:treinos.sort((a, b) => a.d < b.d ? 1 : -1), fora };
+}
+// Melhor 5 km e 10 km das últimas 10 semanas, para sugerir ritmos novos. Só corridas até 15% mais longas que a distância.
+export function marcas(corridas, hoje) {
+  const r = {}, lim = Date.parse(hoje) - 70*864e5;
+  for (const [k, t] of [[5,'cinco'],[10,'dez']]) { const l = corridas.filter(c => Date.parse(c.d) >= lim && c.km >= k*.99 && c.km <= k*1.15).map(c => c.seg/c.km*k); if (l.length) r[t] = Math.round(Math.min(...l)); }
+  return r;
 }
