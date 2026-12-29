@@ -28,6 +28,11 @@ export function migrar(S, hoje) {
   delete S.prova; delete S.longo; delete S.plano; return S;
 }
 
+// "Apagar sono e coração": sai tudo o que o relógio mandou sobre o corpo, inclusive os batimentos de cada corrida e treino.
+export function semCoracao(S) { S.sinais = []; for (const l of [S.corridas, S.treinos]) if (Array.isArray(l)) for (const x of l) if (x) { delete x.fc; delete x.fcmax; } return S; }
+// "Apagar meus dados": o perfil sai do histórico de mudanças. Calorias e gramas escritas ali também, porque saíram do peso.
+export const semPerfil = (hist, titulo) => hist.filter(h => h.antes && h.txt !== titulo).map(h => ({ ...h, txt:String(h.txt ?? '').replace(/: .*\d ?(kcal|g)\b.*$/, ''), antes:h.antes.perfil ? { ...h.antes, perfil:null, kcal:0, prot:null } : h.antes }));
+
 const dia = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s), n = x => typeof x === 'number' && Number.isFinite(x);
 // Confere uma cópia inteira antes de trocar o que está no app. Aceita letras de treino e exercícios que já saíram do plano:
 // eles continuam no catálogo, porque os registros antigos usam.

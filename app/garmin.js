@@ -1,21 +1,26 @@
 // Dados do Garmin Connect. A API pessoal da Garmin recusa chamadas do navegador, então quem busca é o app Atalhos do iPhone:
 // ele guarda a chave, faz as chamadas e copia as respostas; a pessoa cola aqui. O app nunca vê a chave.
 // Os nomes dos campos vêm da documentação oficial, lida em 28/12/2026
-// (https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). Falta testar com uma chave de verdade.
+// (https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). As atividades já foram lidas com uma chave de verdade; sono e coração, ainda não.
 import { lerData, isoDia } from './saude.js';
 
 // O atalho cola as respostas uma embaixo da outra. Aqui cada bloco { } ou [ ] é separado, com ou sem texto entre eles.
+// Texto quebrado faz a leitura recomeçar em cada colchete. Para um texto enorme não travar a tela, há um limite de letras
+// lidas no total, que dá para reler 50 vezes um texto de 1 milhão de letras. A Garmin não passa de uns 10 níveis de colchetes.
+const LETRAS_LIDAS = 5e7, NIVEIS = 60;
 export function blocosJson(txt) {
-  const r = []; let i = 0;
-  while (i < txt.length) {
+  const r = []; let i = 0, lidas = 0;
+  while (i < txt.length && lidas < LETRAS_LIDAS) {
     if (txt[i] !== '{' && txt[i] !== '[') { i++; continue; }
-    let n = 0, aspas = false, j = i;
-    for (; j < txt.length; j++) {
+    let n = 0, aspas = false, j = i, fim = 0;
+    for (; j < txt.length && n <= NIVEIS; j++) {
       const c = txt[j]; if (aspas) { if (c === '\\') j++; else if (c === '"') aspas = false; continue; }
-      if (c === '"') aspas = true; else if (c === '{' || c === '[') n++; else if ((c === '}' || c === ']') && !--n) break;
+      if (c === '"') aspas = true; else if (c === '{' || c === '[') n++; else if ((c === '}' || c === ']') && !--n) { fim = j+1; break; }
     }
+    lidas += j-i+1;
     // Colchete solto no meio de um texto não é resposta: pula só ele e continua procurando.
-    try { r.push(JSON.parse(txt.slice(i, j+1))); i = j+1; } catch { i++; }
+    if (fim) try { r.push(JSON.parse(txt.slice(i, fim))); i = fim; continue; } catch { lidas += fim-i+500; } // cada tentativa que falha custa bem mais do que ler as letras
+    i++;
   }
   return r;
 }

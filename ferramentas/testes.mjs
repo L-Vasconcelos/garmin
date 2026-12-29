@@ -13,6 +13,7 @@ import * as G from '../app/garmin.js';
 import * as K from '../app/copia.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 const { EX, TREINOS, SEMANAS, CARDAPIO, METAS } = N;
 
 const I = '2027-01-04', semana = (s, i = I, l = N.PADRAO.dias) => [0,1,2,3,4,5,6].map(k => R.agenda(R.somaDias(s, k), i, l));
@@ -400,6 +401,23 @@ test('assistente só propõe, valida o que o modelo manda e devolve erro para el
   vistos.length = 0; const cp = comPf(['f',67.3,163,47]).c, q = await perguntar('emagreci, estou com 64 quilos', cp, { hoje:HOJE }, [], api([{ stop_reason:'tool_use', content:[uso('e','perfil',{ kg:64 })] }, { stop_reason:'end_turn', content:[{ type:'text', text:'Pronto.' }] }])); assert.equal(q.c.perfil.kg, 64); assert.equal(q.c.perfil.cm, 163); assert.ok(!/67,3|67\.3|1,63|163|47 anos/.test(JSON.stringify(vistos)), 'perfil vazou');
   await assert.rejects(perguntar('x', c0, { hoje:HOJE }, [], api([{ stop_reason:'refusal', content:[] }])), Falha);
 });
+// As metas e as gramas saem do peso. A prova de que ele não vaza: mesmo plano e mesmos pedidos, corpos diferentes, texto enviado idêntico.
+test('assistente: peso, altura, idade e o que se calcula com eles não vão para a IA', async () => {
+  let ultima; const { contexto, perguntar, semMetas } = await import('../app/assistente.js'), gente = [['m',82,178,38],['m',104,185,52],['f',58,164,29],['f',71,170,44],['m',66,172,24],['f',50,155,55],['m',130,185,25]];
+  const enviado = async (g, usos) => { const v = [], l = usos.map(([name, input], i) => ({ type:'tool_use', id:`u${i}`, name, input })); ultima = await perguntar('pedido', typeof g.kcal === 'number' ? g : comPf(g).c, { hoje:HOJE, semana:'Semana 2', tendencia:-.4 }, [], () => ({ beta:{ messages:{ create:async p => { v.push(structuredClone(p)); return l.length ? { stop_reason:'tool_use', content:[l.shift()] } : { stop_reason:'end_turn', content:[{ type:'text', text:'ok' }] }; } } } })); return JSON.stringify(v); };
+  for (const usos of [[], [['calorias', { delta:-100 }]], [['dieta', { plano:'apertada' }], ['calorias', { delta:200 }]], [['proteina', { gramas:400 }]], [['nao_como', { alimentos:['frango'] }]], [['nao_como', { alimentos:['aveia'] }], ['refeicoes', { quantas:3 }]], [['nao_como', { alimentos:['whey'] }], ['nao_como', { alimentos:['whey','aveia'] }]], [['novo_prato', { nome:'Meu prato', refeicao:'almoco', alimentos:['frango','arroz'] }]], [['perfil', { kg:75 }], ['refeicoes', { quantas:3 }]], [['perfil', { apagar:true }]]]) {
+    // Aceitar ou recusar um corte depende do mínimo de cada um; a comparação é entre quem teve a mesma resposta.
+    const l = []; for (const g of usos[0]?.[1].delta < 0 ? gente.slice(0, 5) : gente) l.push(await enviado(g, usos)); assert.ok(l.every(x => x === l[0]), `o envio muda com o corpo: ${JSON.stringify(usos)}`); if (usos[0]?.[0] === 'novo_prato') assert.match(l[0], /frango grelhado \[oculto\] g/);
+  }
+  const magro = await enviado(['f',50,170,30], [['dieta', { plano:'apertada' }], ['calorias', { delta:-100 }], ['perfil', { kg:49 }]]); assert.match(magro, /não aceita esse corte para esta pessoa/); assert.ok(!/baixo para a altura/.test(magro), 'o motivo fica no aparelho');
+  // A IA não recebe os números, mas a pessoa vê: o motivo inteiro volta para a tela.
+  assert.equal(ultima.recusas.length, 2); assert.ok(ultima.recusas.every(t => /baixo para a altura/.test(t))); assert.match(magro, /O motivo aparece para ela na tela/);
+  const alto = await enviado(gente[0], [['proteina', { gramas:400 }], ['calorias', { delta:-400 }], ['tempo', { minutos:5 }], ['calorias', { delta:-100 }]]); assert.equal(ultima.recusas.length, 2, 'só entram as que foram com o número oculto'); assert.match(ultima.recusas[0], /^Use de \d+ a \d+ g de proteína\.$/); assert.match(ultima.recusas[1], /O mínimo para o seu perfil é [\d.]+ kcal/); assert.equal(ultima.c.kcal, -100); assert.ok(ultima.recusas.every(t => !alto.includes(t))); assert.match(alto, /não aceita esse corte para esta pessoa/, 'mesmo texto de quem está abaixo do peso');
+  // Corte que o próprio app limitou ao mínimo da pessoa: o número saiu do corpo, então vai só o sentido.
+  const dieta = k => contexto({ ...comPf(gente[0]).c, kcal:k }, { hoje:HOJE }).split('\n').find(l => l.startsWith('Dieta')); assert.match(dieta(-130), /perfil preenchido, com corte de calorias\./); assert.match(dieta(-150), /ajuste de -150 kcal por dia/); assert.ok(!/130/.test(dieta(-130)));
+  assert.deepEqual(['1.850, 2.050, 2.190 kcal', 'Use de 110 a 220 g de proteína.', 'mais 100 kcal e 150 g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso'].map(semMetas), ['[oculto] kcal', 'Use de [oculto] g de proteína.', 'mais [oculto] kcal e [oculto] g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso']);
+  assert.match(contexto(comPf(gente[0]).c, { hoje:HOJE }), /Dieta: ideal, perfil preenchido, sem ajuste de calorias\. Refeições: 4/);
+});
 // As telas não rodam aqui, porque dependem do navegador. Este teste pega erro de escrita e nome importado que não existe.
 test('arquivos das telas: sem erro de escrita e com tudo o que importam', () => {
   const pasta = new URL('../app/', import.meta.url), nomes = readdirSync(pasta).filter(f => f.endsWith('.js')), txt = Object.fromEntries(nomes.map(f => [f, readFileSync(new URL(f, pasta), 'utf8')]));
@@ -551,6 +569,21 @@ test('Garmin: resposta vazia, de erro ou estranha não quebra nem inventa dado',
   assert.deepEqual(G.juntarSinais([{ d:'2027-01-01', sono:400, fc:50 }], [{ d:'2027-01-01', sono:410 }, { d:'2026-12-31', fc:51 }]), [{ d:'2026-12-31', fc:51 }, { d:'2027-01-01', sono:410, fc:50 }]);
   assert.equal(G.juntarSinais([], Array.from({ length:90 }, (_, i) => ({ d:R.somaDias('2027-01-01', i), fc:50 }))).length, 60);
 });
+// Na versão anterior, 60 mil colchetes levavam perto de um minuto, com a tela parada.
+test('texto colado quebrado e enorme não trava, e o que veio inteiro no meio dele entra', () => {
+  const t0 = performance.now(); for (const x of ['['.repeat(6e4), '{"a":"b" "c} '.repeat(5e3), '[[[[[[[[x]]]]]]]] '.repeat(3e3), `D|${'a'.repeat(1e5)} 12:30|x|1|y`]) { assert.deepEqual([G.lerGarmin(x).atividades, H.lerTexto(x).corridas.length], [0, 0]); }
+  assert.ok(performance.now()-t0 < 5000, `demorou ${Math.round(performance.now()-t0)} ms`);
+  for (const lixo of ['[nota '.repeat(20), '['.repeat(200), '{"a":[1,', 'anote [isto] e {aquilo} "']) assert.equal(G.lerGarmin(lixo+JSON.stringify(ATIV)+lixo).corridas.length, 2, lixo.slice(0, 20));
+});
+test('apagar: batimentos saem de corridas e treinos, e os números da dieta saem do histórico', () => {
+  const S = { sinais:[{ d:'2027-01-12', fc:53 }], corridas:[{ d:'2027-01-11', km:5, seg:2200, ini:1, fc:143, fcmax:161 }, { d:'2027-01-12', km:4, seg:1800 }], treinos:[{ id:1, d:'2027-01-12', t:'B', ini:1, fim:2, log:[{ ex:'supino', kg:40, reps:8 }], fc:112, fcmax:130 }] };
+  assert.deepEqual(K.semCoracao(S), { sinais:[], corridas:[{ d:'2027-01-11', km:5, seg:2200, ini:1 }, { d:'2027-01-12', km:4, seg:1800 }], treinos:[{ id:1, d:'2027-01-12', t:'B', ini:1, fim:2, log:[{ ex:'supino', kg:40, reps:8 }] }] });
+  assert.deepEqual(K.semCoracao({ prova:'2027-01-01', corridas:null }), { prova:'2027-01-01', corridas:null, sinais:[] }, 'cópia das primeiras versões');
+  const antes = { ...base(), perfil:{ kg:82 }, kcal:-100, prot:164 }, sem = { ...base(), perfil:null }, h = (txt, x = antes) => ({ d:'2027-01-12', txt, antes:x });
+  const l = K.semPerfil([h('Seus dados', sem), h('Proteína: 164 g por 180 g'), h('Calorias: 2.230, 2.520, 2.710 kcal por 2.130, 2.420, 2.610 kcal'), h('Prato novo: não tinha por Meu prato: frango 150 g, arroz 120 g'), h('Troca de exercício: Agachamento livre por Leg press', sem), h('Dieta apertada')], 'Seus dados');
+  assert.deepEqual(l.map(x => x.txt), ['Proteína', 'Calorias', 'Prato novo', 'Troca de exercício: Agachamento livre por Leg press', 'Dieta apertada']); assert.ok(l.every(x => !x.antes.perfil && !x.antes.kcal && !x.antes.prot)); assert.equal(l[3].antes, sem);
+  assert.deepEqual(K.semPerfil([{}, { d:'2027-01-12', antes:sem }], 'Seus dados'), [{ d:'2027-01-12', txt:'', antes:sem }], 'registro incompleto não impede de apagar');
+});
 test('sinais do corpo: um mantém, dois aliviam, três pedem descanso, e sem dado nada muda', () => {
   const dias = Array.from({ length:10 }, (_, i) => ({ d:R.somaDias('2027-01-03', i), fc:53 })), h = '2027-01-13', z = x => R.sinais([...dias, { d:h, ...x }], h);
   assert.equal(R.sinais([], h), null); assert.equal(R.sinais(dias, h), null, 'dado de ontem não vale para hoje'); assert.equal(R.sinais([{ d:h }], h), null);
@@ -561,6 +594,15 @@ test('sinais do corpo: um mantém, dois aliviam, três pedem descanso, e sem dad
 test('evolução: fôlego com o mesmo batimento e carga do começo ao fim', () => {
   const c = (d, km, seg, fc) => ({ d, km, seg, fc }), f = R.folego([c('2027-01-04',5,2250,150), c('2027-01-06',6,2000,165), c('2027-01-11',5,2200,150), c('2027-01-18',5,2200,140), c('2027-01-19',5,2200)], 410); assert.equal(f.bpm, 150); assert.deepEqual(f.pts.map(p => p.y), [450, 440, 411]); assert.equal(R.folego([c('2027-01-04',5,2250,150)], 410), null);
   const t = (d, kg) => ({ d, log:[{ ex:'agacho', kg, reps:6 }, { ex:'agacho', kg:kg-5, reps:6 }] }); assert.deepEqual(R.cargas([t('2026-10-01', 40), t('2027-01-07', 70), t('2027-01-14', 75), t('2027-01-21', 80)], ['agacho','leg'], '2027-01-22'), [{ e:'agacho', a:70, b:80 }]);
+});
+// Conferido em 29/12/2026: o arquivo é idêntico ao que gerar-sdk.sh monta com o pacote oficial 1.21.0. Trocou a versão? Atualize aqui.
+const SDK_SHA = '6d57228eeb8f00f677ca77329dc7711374cdf98518574cfc1435278c18055f12';
+test('publicação: ações presas ao código conferido, biblioteca da IA intacta e página sem permissão sobrando', () => {
+  const ler = f => readFileSync(new URL('../'+f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'), usos = [...ler('.github/workflows/publicar.yml').matchAll(/uses: *(\S+)/g)].map(m => m[1]);
+  assert.equal(usos.length, 5); for (const u of usos) assert.match(u, /^actions\/[\w-]+@[0-9a-f]{40}$/);
+  assert.equal(createHash('sha256').update(ler('app/vendor/anthropic.js')).digest('hex'), SDK_SHA, 'app/vendor/anthropic.js mudou');
+  const p = Object.fromEntries(/Content-Security-Policy" content="([^"]+)"/.exec(ler('app/index.html'))[1].split(';').map(x => x.trim().split(' ')).map(([k, ...v]) => [k, v.join(' ')]));
+  assert.deepEqual([p['default-src'], p['script-src'], p['connect-src'], p['img-src'], p['font-src'], p['object-src'], p['frame-src'], p['base-uri'], p['form-action']], ["'self'", "'self'", "'self' https://api.anthropic.com", "'self' data:", 'https://fonts.gstatic.com', "'none'", "'none'", "'none'", "'none'"]);
 });
 test('nome novo em todo lugar que a pessoa vê, chaves antigas no armazenamento', () => {
   const ler = f => readFileSync(new URL('../app/'+f, import.meta.url), 'utf8'), m = JSON.parse(ler('manifest.webmanifest')); assert.deepEqual([m.name, m.short_name], ['Treino Híbrido', 'Híbrido']);

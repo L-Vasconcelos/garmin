@@ -6,12 +6,13 @@ import { lerTexto, lerArquivo, cruzar, marcas } from './saude.js';
 import { lerGarmin, juntarSinais } from './garmin.js';
 import { faixaProt } from './perfil.js';
 import { TEMPOS } from './montador.js';
-import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, CURTO, REF, ABAS, ANTIGA, ESTRAGADA } from './telas.js';
+import { semCoracao, semPerfil } from './copia.js';
+import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, temChave, estragada, ilegivel, CURTO, REF, ABAS, ANTIGA, ESTRAGADA } from './telas.js';
 
 const A = {}; // desenhar, ir, erroFolha e guardar chegam de app.js
 let previa = null, lido = null, conversa = [], vez = 0;
 const DOW = [1,2,3,4,5,6,0];
-const ia = () => import('./assistente.js'), temChave = () => { try { return !!localStorage.getItem('raia.chave'); } catch { return false; } };
+const ia = () => import('./assistente.js');
 const min = s => s ? relogio(s) : 'sem registro', sinal = n => `${n > 0 ? '+' : '−'}${R.num(Math.abs(n),0)} kcal`;
 
 // ---------- tela ajustar ----------
@@ -130,7 +131,7 @@ const ABRE = {
   suplementos:() => folha(`<h2>Suplementos</h2><div>${SUPLEMENTOS.map(s => `<div class="feita"><span>${s.n}<small>${s.q}</small></span><button class="lk" data-a="tirasup" data-v="${s.id}">Tirar</button></div>`).join('')}</div><form data-f="op" data-op="suplemento" class="fo"><h3>Incluir outro</h3><input type="hidden" name="acao" value="adicionar">${campo('Nome', 'nome', '', 'maxlength="44" required')}${campo('Dose', 'dose', '', 'maxlength="80" placeholder="Ex.: 1 cápsula no almoço"')}<button class="bt">Incluir</button></form>`),
   horarios:() => form('horarios', 'Horários', 'A tela Hoje segue esta ordem.', Object.entries({ cafe:'Café da manhã', treino:'Musculação', almoco:'Almoço', ...(C.refs === 4 ? { lanche:'Lanche' } : {}), corrida:'Corrida', jantar:'Jantar', longao:'Corrida longa' }).map(([k, n]) => campo(n, k, hhmm(C.horas[k]), 'type="time" required')).join('')),
   original:() => form('original', 'Voltar ao original', 'Seus dados, cargas, corridas, peso e pratos que você criou continuam guardados.', opcoes('parte', [['treino','Treino'],['corrida','Corrida'],['comida','Comida'],['tudo','Tudo']], ['tudo'], 'radio')),
-  assistente:async () => { const m = await ia(); folha(`<h2>Assistente com IA</h2><p>Com ele você escreve do seu jeito, pede várias mudanças juntas e tira dúvidas sobre o plano. Sem ele, os botões e os pedidos curtos continuam funcionando.</p><p>Precisa de uma chave da API da Anthropic, que você cria em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. É paga por uso e separada da assinatura do Claude. Ponha um limite de gasto baixo na conta.</p><p>Ao usar, seu pedido, o plano atual e a tendência do peso vão para a Anthropic. A chave fica só neste aparelho e não entra na cópia de segurança.</p><form data-f="chave" class="fo">${campo(temChave() ? 'Trocar a chave' : 'Chave da API', 'chave', '', `type="password" autocapitalize="off" spellcheck="false" placeholder="${temChave() ? 'Deixe vazio para manter' : 'sk-ant-...'}"`)}${sel('Modelo', 'modelo', Object.entries(m.MODELOS), m.modelo.ler())}<button class="bt">Salvar</button>${temChave() ? '<button type="button" class="lk" data-a="tirachave">Desligar e apagar a chave</button>' : ''}</form>`); },
+  assistente:async () => { const m = await ia(); folha(`<h2>Assistente com IA</h2><p>Com ele você escreve do seu jeito, pede várias mudanças juntas e tira dúvidas sobre o plano. Sem ele, os botões e os pedidos curtos continuam funcionando.</p><p>Precisa de uma chave da API da Anthropic, que você cria em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. É paga por uso e separada da assinatura do Claude. Ponha um limite de gasto baixo na conta.</p><p>Ao usar, vão para a Anthropic seu pedido, a tendência do peso e o plano atual, com dias, tempos de corrida, dores marcadas e o que você não come. Peso, altura, idade e as metas de calorias e proteína ficam aqui, a não ser que você escreva no pedido.</p><p>A chave fica só neste aparelho e não entra na cópia de segurança.</p><form data-f="chave" class="fo">${campo(temChave() ? 'Trocar a chave' : 'Chave da API', 'chave', '', `type="password" autocapitalize="off" spellcheck="false" placeholder="${temChave() ? 'Deixe vazio para manter' : 'sk-ant-...'}"`)}${sel('Modelo', 'modelo', Object.entries(m.MODELOS), m.modelo.ler())}<button class="bt">Salvar</button>${temChave() ? '<button type="button" class="lk" data-a="tirachave">Desligar e apagar a chave</button>' : ''}</form>`); },
 };
 // Lê o formulário e devolve os parâmetros da operação.
 const LER = {
@@ -155,10 +156,12 @@ const resumo = (ops, m) => { const u = ops.some(o => o.op === 'perfil') ? null :
 const linhas = m => m.map(x => `<li><small>${esc(x.onde)}</small><span><s>${esc(x.de)}</s><b>${esc(x.para)}</b></span></li>`).join('');
 function mostrar(ops, r, fala = '') {
   if (!r.mudou.length && !fala && ops.some(o => o.op === 'poupar' && o.p.partes?.length)) return folha('<h2>Já está marcado</h2><p>O plano já evita os exercícios que forçam essa parte. Se a dor continua, piora ou incha, pare e procure um médico ou fisioterapeuta.</p><button class="bt" data-a="fechar">Fechar</button>');
-  if (!r.mudou.length) return folha(`<h2>Nada para mudar</h2><p>${fala ? esc(fala) : 'Seu plano já está assim.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
+  if (!r.mudou.length) return folha(`<h2>Nada para mudar</h2><p>${fala ? esc(fala) : 'Seu plano já está assim.'}</p>${recusado(r.recusas)}<button class="bt" data-a="fechar">Fechar</button>`);
   const apagar = ops.some(o => o.op === 'perfil' && o.p.apagar); previa = { c:r.c, txt:resumo(ops, r.mudou), apagar }; const m = r.mudou, n = 10;
-  folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? '<div class="cuidado"><h3>Não dá para desfazer</h3><p>Peso, altura, idade e sexo saem deste aparelho e do histórico de mudanças, junto com o sono e o coração trazidos do relógio. Treinos, corridas e pesagens ficam. Cópias de segurança já salvas não mudam.</p></div>' : ''}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>`);
+  folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? '<div class="cuidado"><h3>Não dá para desfazer</h3><p>Peso, altura, idade e sexo saem deste aparelho e do histórico de mudanças, junto com o sono, o coração e os batimentos trazidos do relógio. Treinos, corridas e pesagens ficam. Cópias de segurança já salvas não mudam.</p></div>' : ''}${recusado(r.recusas)}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>`);
 }
+// O que o app recusou de um pedido à IA, com os números que ela não recebe.
+const recusado = l => l?.length ? `<div class="cuidado"><h3>O app não aceitou</h3>${l.slice(0, 3).map(t => `<p>${esc(t)}</p>`).join('')}</div>` : '';
 const formAberto = () => $('#folha').open ? $('#folha form') : ['perfil','montar'].includes(ui.aba) && $('#tela form');
 // Roda as operações e mostra a prévia; recusa vira mensagem dentro da folha ou aviso.
 function tentar(ops, fala) {
@@ -184,8 +187,8 @@ async function pedir(txt) {
   try {
     const m = await ia(), base = C, r = await m.perguntar(txt, C, { hoje:hoje(), semana:ag(hoje()).semana.rotulo, tendencia:t }, conversa);
     if (velho()) return; if (C !== base) return folha('<h2>O plano mudou enquanto eu pensava</h2><p>Peça de novo, por favor.</p><button class="bt" data-a="fechar">Fechar</button>');
-    if (r.ops.length) { conversa = []; mostrar(r.ops, { c:r.c, mudou:comparar(C, r.c), avisos:verAvisos(r.c, C, hoje()) }, r.texto); }
-    else { conversa = r.conversa; folha(`<h2>Resposta</h2><p>${esc(r.texto || 'Não consegui montar uma mudança com esse pedido.')}</p><form data-f="pedido" class="fo"><label class="campo">Responder<textarea name="t" rows="2" maxlength="600"></textarea></label><button class="bt">Enviar</button></form><button class="bt vaz" data-a="fechar">Fechar</button>`); }
+    if (r.ops.length) { conversa = []; mostrar(r.ops, { c:r.c, mudou:comparar(C, r.c), avisos:verAvisos(r.c, C, hoje()), recusas:r.recusas }, r.texto); }
+    else { conversa = r.conversa; folha(`<h2>Resposta</h2><p>${esc(r.texto || 'Não consegui montar uma mudança com esse pedido.')}</p>${recusado(r.recusas)}<form data-f="pedido" class="fo"><label class="campo">Responder<textarea name="t" rows="2" maxlength="600"></textarea></label><button class="bt">Enviar</button></form><button class="bt vaz" data-a="fechar">Fechar</button>`); }
   } catch (e) { if (!velho()) folha(`<h2>Não deu certo</h2><p>${esc(e.message)}</p><button class="bt" data-a="fechar">Fechar</button>`); }
 }
 
@@ -210,7 +213,7 @@ export function telaGarmin() {
   ${ui.busca === 2 ? '<button class="bt" disabled>Tudo em dia</button><button class="lk" data-a="denovo">Buscar de novo</button>' : ui.busca === 1 ? '<button class="bt" data-a="colargarmin">Colar o que chegou</button><button class="lk" data-a="denovo">O atalho não abriu</button>' : '<a class="bt" href="shortcuts://run-shortcut?name=Buscar%20Garmin" data-a="buscou">Buscar agora</a>'}
   <p class="peq">São dois toques: o app Atalhos busca e copia; você volta e cola.</p>${ui.busca === 1 ? '' : '<div class="linkis"><button class="lk" data-a="colargarmin">Já copiei, colar</button><button class="lk" data-a="colarmaogarmin">Colar à mão</button></div>'}
   ${g ? '' : '<div class="nota"><strong>Primeira vez?</strong> Monte o atalho, mais abaixo. Se algo vier diferente do esperado, o app avisa e nada do que você tem é trocado.</div>'}</div>
-  <section class="m bl"><h2>O que vem da Garmin</h2><div class="ls">${fontes.map(([n, s, q]) => `<div class="ln"><span><b>${n}</b><small>${s}</small></span><small>${q}</small></div>`).join('')}</div>${sinal ? '' : '<p class="peq">Sono e coração ainda não chegaram. Até lá, a tela Hoje segue o plano sem ajustar o treino pelo cansaço.</p>'}${sinal ? '<button class="lk" data-a="apagarsinais">Apagar sono e coração</button>' : ''}</section>
+  <section class="m bl"><h2>O que vem da Garmin</h2><div class="ls">${fontes.map(([n, s, q]) => `<div class="ln"><span><b>${n}</b><small>${s}</small></span><small>${q}</small></div>`).join('')}</div>${sinal ? '' : '<p class="peq">Sono e coração ainda não chegaram. Até lá, a tela Hoje segue o plano sem ajustar o treino pelo cansaço.</p>'}${sinal || comFc || forca ? '<button class="lk" data-a="apagarsinais">Apagar sono e coração</button>' : ''}</section>
   <section class="m bl"><h2>Os treinos no relógio</h2><p>As corridas do bloco de 4 de janeiro a 13 de fevereiro de 2027 estão no calendário do Garmin Connect, como foram aprovadas. Na hora, é só escolher a do dia no relógio. Se você mudar dias, volume ou começo aqui, lá não muda sozinho. A musculação fica só aqui no app.</p></section>
   <section class="m bl"><h2>O que você continua marcando</h2><p>Carga e repetições da musculação, refeições e cintura.</p></section>
   <section class="m bl"><h2>Montar o atalho</h2><p>Uma vez só, uns 10 minutos no app Atalhos. Os nomes das ações podem variar um pouco conforme o iOS.</p>${passos(PASSOS_GARMIN())}</section>
@@ -248,13 +251,17 @@ function chegou(dados, origem, extra = '') {
   if (!r.corridas.length && !r.treinos.length) return folha(`<h2>${extra ? 'Busca recebida' : 'Nada novo'}</h2><p>${extra}${r.fora.length ? (r.fora.length < dados.corridas.length + (dados.forca?.length || 0) ? 'O resto do que veio já está no app.' : '') : origem === 'garmin' ? (dados.corridas.length || dados.forca.length ? 'As corridas e os treinos que vieram já estão no app.' : 'Não veio nenhuma corrida de pelo menos 900 metros nem treino de força.') : dados.corridas.length ? 'O que veio já está no app.' : origem === 'texto' ? 'Li os dados, mas não achei corrida de pelo menos 1 km nem batimentos de um treino registrado aqui. Caminhada não conta.' : 'Não achei corridas nem treinos de força nesse arquivo.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
   folha(`<h2>Trazer para o app</h2>${extra ? `<p>${extra}</p>` : ''}<form data-f="trazer" class="fo">${r.corridas.length ? `<fieldset><legend>Corridas</legend>${r.corridas.map(corrida).join('')}</fieldset>` : ''}${r.treinos.length ? `<fieldset><legend>Musculação</legend>${r.treinos.map(treino).join('')}</fieldset>` : ''}<button class="bt">Trazer o que está marcado</button></form>`);
 }
+// Bem mais do que o atalho gera: é outra coisa copiada por engano, e ler deixaria a tela lenta.
+const GRANDE = 1e7, demais = t => t.length > GRANDE && !folha('<h2>Veio texto demais</h2><p>O que está copiado é muito maior do que o atalho gera, então não li. Rode o atalho e cole de novo.</p><button class="bt" data-a="fechar">Fechar</button>');
 function receber(txt) {
+  if (demais(txt)) return;
   const l = lerTexto(txt); if (!l.linhas) return folha(`<h2>Não é o texto do atalho</h2><p>${txt.trim() ? 'O que está copiado não tem as linhas que o atalho Buscar Saúde gera.' : 'A área de transferência está vazia.'} Rode o atalho e cole de novo.</p><button class="bt" data-a="fechar">Fechar</button>`);
   if (!l.corridas.length && !l.fc.length && l.ruins >= l.linhas*.5) return folha(`<h2>As linhas vieram incompletas</h2><p>Quase sempre é a data sem a hora. No atalho, toque em cada data, escolha ISO 8601 e ligue a opção de incluir a hora.</p><p>Primeira linha que chegou:</p><code class="amostra">${esc(txt.trim().split('\n')[0].slice(0, 140))}</code><button class="bt" data-a="fechar">Fechar</button>`);
   chegou(l, 'texto');
 }
 // Sono e coração entram direto, porque não trocam nada que a pessoa digitou. Corridas e treinos passam pela conferência.
 function receberGarmin(txt) {
+  if (demais(txt)) return;
   const g = lerGarmin(txt), S = M.S; if (!g.atividades && !g.sinais.length) {
     const [t, x] = !txt.trim() ? ['Nada para colar', 'A área de transferência está vazia. Rode o atalho Buscar Garmin e cole de novo.'] : g.erro === 'chave' ? ['A Garmin recusou a chave', 'Ela pode ter vencido ou estar incompleta. Crie outra no Garmin Connect e troque só no atalho.'] : g.erro === 'limite' ? ['A Garmin pediu uma pausa', 'Foram muitas buscas seguidas. Espere alguns minutos e tente de novo.']
       : g.blocos ? ['A Garmin respondeu sem dados', 'Não veio nenhuma atividade, sono nem coração. Confira as datas e os endereços no atalho e sincronize o relógio com o celular.'] : ['Não é a resposta da Garmin', 'O que está copiado não tem os dados que o atalho Buscar Garmin traz. Rode o atalho e cole de novo.'];
@@ -288,7 +295,7 @@ export const acoesAjuste = {
   aj:k => { const [n, ...r] = k.split('|'); ABRE[n]?.(r.join('|') || undefined); },
   aplicarajuste:() => {
     if (!previa) return; const S = M.S, { c, txt, apagar } = previa, entrada = ui.aba === 'perfil', novo = ui.aba === 'montar'; previa = null; conversa = []; if (c.perfil) S.visto = hoje();
-    if (apagar) { S.hist = S.hist.filter(h => h.txt !== TITULO.perfil).map(h => h.antes.perfil ? { ...h, antes:{ ...h.antes, perfil:null, kcal:0, prot:null } } : h); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); S.sinais = []; S.garmin = null; try { localStorage.removeItem(ANTIGA); localStorage.removeItem(ESTRAGADA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
+    if (apagar) { S.hist = semPerfil(S.hist, TITULO.perfil); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); semCoracao(S); S.garmin = null; if (ilegivel) ilegivel.cru = null; try { localStorage.removeItem(ANTIGA); localStorage.removeItem(ESTRAGADA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
     ajustar(c, txt); fechar(); if (novo) { ui.treino = null; ui.de = 'semana'; A.ir('treino'); } else entrada ? A.ir(ui.antes || 'comida') : A.desenhar(); avisar(M.S.sessao ? 'Plano atualizado. O treino aberto continua como começou.' : 'Plano atualizado. Dá para desfazer em Ajustar.'); },
   sairperfil:() => A.ir(ui.antes || 'hoje'),
   sairmontar:() => A.ir(ui.antes || 'semana'),
@@ -313,8 +320,9 @@ export const acoesAjuste = {
   naocomo:a => tentar([{ op:'nao_como', p:{ alimentos:[...C.fora, a] } }]),
   tirasup:id => tentar([{ op:'suplemento', p:{ acao:'remover', id } }]),
   calibrar:n => tentar([{ op:'calorias', p:{ delta:+n } }], 'Calculado pela diferença entre a queda do seu peso e a esperada na dieta.'),
-  apagarsinais:() => folha('<h2>Apagar sono e coração?</h2><p>Saem deste aparelho todos os dias trazidos do relógio. Corridas e treinos ficam. Na próxima busca, eles voltam a entrar.</p><button class="bt" data-a="apagarsinaisja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>'),
-  apagarsinaisja:() => { M.S.sinais = []; salvar(); fechar(); A.desenhar(); avisar('Sono e coração apagados.'); },
+  apagarsinais:() => folha(`<h2>Apagar sono e coração?</h2><p>Saem deste aparelho o sono, o coração e os batimentos de cada corrida e treino. As corridas e os treinos ficam, e o gráfico Fôlego recomeça do zero.</p><p class="peq">Cópias de segurança já salvas não mudam.${estragada() ? ' Os registros antigos com defeito também não: apague em Evolução.' : ''} Se você buscar de novo na Garmin, os dados dos últimos dias voltam.</p><button class="bt" data-a="apagarsinaisja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>`),
+  // A cópia que o app guardou da versão antiga também tem batimentos.
+  apagarsinaisja:() => { semCoracao(M.S); try { const v = localStorage.getItem(ANTIGA); if (v) localStorage.setItem(ANTIGA, JSON.stringify(semCoracao(JSON.parse(v)))); } catch {} salvar(); fechar(); A.desenhar(); avisar('Sono, coração e batimentos apagados.'); },
   tirachave:async () => { (await ia()).chave.por(''); fechar(); A.desenhar(); avisar('Chave apagada deste aparelho.'); },
   iphone:() => { if (ui.aba !== 'iphone') ui.volta = ui.aba; A.ir('iphone'); },
   // O link abre o app Atalhos; a tela só troca de botão depois, para o toque não se perder no iPhone.

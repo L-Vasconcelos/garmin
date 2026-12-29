@@ -8,7 +8,8 @@ export const isoDia = t => { const d = new Date(t); return `${d.getFullYear()}-$
 
 // O Atalhos escreve a data conforme o idioma e o formato escolhido; aqui valem os mais comuns.
 export function lerData(s) {
-  s = String(s ?? '').normalize('NFKC').replace(/[  ]/g, ' ').trim(); let m;
+  // Data por extenso tem umas 75 letras. Procurar uma dentro de um texto enorme e sem espaços travaria a tela.
+  s = String(s ?? ''); if (s.length > 120) return NaN; s = s.normalize('NFKC').replace(/[  ]/g, ' ').trim(); let m;
   if ((m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?\s*(Z|[+-]\d\d:?\d\d)?$/.exec(s))) {
     const z = m[7]; if (!z) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)).getTime();
     return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]||'00'}${z === 'Z' ? 'Z' : z.slice(0,3)+':'+z.slice(-2)}`);

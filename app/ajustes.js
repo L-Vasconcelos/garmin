@@ -6,8 +6,9 @@ import { FAIXA, foraDaFaixa, semConta, semCorte, imc, faixaProt } from './perfil
 import { gerar, faixas, TEMPOS } from './montador.js';
 const { MUSCULOS, FOCOS, PARTE_CORPO, EQUIP, DIAS, OBJETIVOS, NIVEIS, ESTILOS, CORRIDAS, juntar, limpo, faixaTxt, nomeTreino } = P;
 
-export class Recusa extends Error {}
-const nao = t => { throw new Recusa(t); };
+// api: o que o assistente com IA recebe no lugar da mensagem, quando ela conta algo do corpo da pessoa.
+export class Recusa extends Error { constructor(t, api) { super(t); this.api = api; } }
+const nao = (t, api) => { throw new Recusa(t, api); }, SEM_CORTE = 'O app não aceita esse corte para esta pessoa. O motivo aparece para ela na tela.'; // o mesmo texto para peso baixo e para o mínimo do dia
 const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
 export const relogio = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60, d = n => String(n).padStart(2,'0'); return h ? `${h}h${d(m)}min` : `${m}min${x ? d(x)+'s' : ''}`; };
 export const hora = m => `${Math.floor(m/60)}h${m%60 ? String(m%60).padStart(2,'0') : ''}`;
@@ -125,9 +126,9 @@ export const OPS = {
     c.perfil = { ...p, d:antes && ['kg','cm','idade','sexo'].every(k => antes[k] === p[k]) && !!antes.gestante === p.gestante ? antes.d : hoje };
     if (c.kcal < 0 && !semConta(p)) { const z = { ...P.arrumar(c), kcal:0 }; c.kcal = Math.min(0, Math.max(c.kcal, P.minimoKcal(z) - diasLeves(z, P.montar(z)))); }
   } },
-  dieta: { d:'Qual dieta seguir.', p:{ plano:['ideal','apertada','mediana'] }, f(c, { plano }) { if (!P.PLANOS[plano]) nao('Escolha a dieta.'); comConta(c); if (plano === 'apertada' && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura. A dieta Apertada não serve para você agora.'); c.plano = plano; } },
-  calorias: { d:'Soma ou tira calorias por dia em relação à dieta original, de -400 a 600. É o valor total, não um acréscimo ao ajuste atual.', p:{ delta:'número' }, f(c, { delta }) { const k = Math.round(+delta/10)*10; if (!(k >= -400 && k <= 600)) nao('O ajuste vai de 400 kcal a menos até 600 a mais.'); comConta(c); if (k < 0 && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura, então não corto calorias.'); const min = P.minimoKcal(c), b = diasLeves(c, P.montar({ ...c, kcal:0 })) + k; c.kcal = k;
-    if (b < min && k < 0) nao(`Isso deixaria o dia com ${num(b,0)} kcal. ${c.perfil ? `O mínimo para o seu perfil é ${num(min,0)}` : `Abaixo de ${num(min,0)} você perde músculo e corrida`}, então não aplico.`); } },
+  dieta: { d:'Qual dieta seguir.', p:{ plano:['ideal','apertada','mediana'] }, f(c, { plano }) { if (!P.PLANOS[plano]) nao('Escolha a dieta.'); comConta(c); if (plano === 'apertada' && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura. A dieta Apertada não serve para você agora.', SEM_CORTE); c.plano = plano; } },
+  calorias: { d:'Soma ou tira calorias por dia em relação à dieta original, de -400 a 600. É o valor total, não um acréscimo ao ajuste atual.', p:{ delta:'número' }, f(c, { delta }) { const k = Math.round(+delta/10)*10; if (!(k >= -400 && k <= 600)) nao('O ajuste vai de 400 kcal a menos até 600 a mais.', 'O delta vai de -400 a 600.'); comConta(c); if (k < 0 && c.perfil && semCorte(c.perfil)) nao('Seu peso já é baixo para a altura, então não corto calorias.', SEM_CORTE); const min = P.minimoKcal(c), b = diasLeves(c, P.montar({ ...c, kcal:0 })) + k; c.kcal = k;
+    if (b < min && k < 0) nao(`Isso deixaria o dia com ${num(b,0)} kcal. ${c.perfil ? `O mínimo para o seu perfil é ${num(min,0)} kcal` : `Abaixo de ${num(min,0)} kcal você perde músculo e corrida`}, então não aplico.`, c.perfil && SEM_CORTE); } },
   proteina: { d:'Gramas de proteína por dia, de 110 a 220 ou, com perfil preenchido, de 1,6 a 2,4 g por quilo. As calorias não mudam. 0 volta ao padrão.', p:{ gramas:'número' }, f(c, { gramas }) { comConta(c); const g = Math.round(+gramas), [a, b] = c.perfil ? faixaProt(c.perfil) : [110, 220]; if (!g) c.prot = null; else if (g < a || g > b) nao(`Use de ${a} a ${b} g de proteína.`); else c.prot = g; } },
   refeicoes: { d:'Número de refeições no dia: 3 (sem lanche) ou 4.', p:{ quantas:[3,4] }, f(c, { quantas }) { c.refs = +quantas === 3 ? 3 : 4; } },
   horarios: { d:'Horários da rotina, em "HH:MM". Só os informados mudam.', p:{ cafe:'?', almoco:'?', lanche:'?', jantar:'?', treino:'?', corrida:'?', longao:'?' }, f(c, x) { let n = 0; for (const k in c.horas) if (x[k]) { const m = /^(\d{1,2}):(\d\d)$/.exec(x[k]); if (!m || m[1] > 23 || m[2] > 59) nao('Confira os horários.'); c.horas[k] = m[1]*60 + +m[2]; n++; } if (!n) nao('Informe pelo menos um horário.'); } },
@@ -144,7 +145,7 @@ export const OPS = {
   novo_alimento: { d:'Cadastra um alimento com os valores do rótulo, por 100 g.', p:{ nome:'texto', grupo:Object.keys(GRUPOS), kcal:'número', proteina:'número', gordura:'número', carboidrato:'número' }, f(c, x) {
     const n = limpo(x.nome), v = [x.kcal, x.proteina, x.gordura, x.carboidrato].map(Number); if (n.length < 2) nao('Dê um nome ao alimento.'); if (!GRUPOS[x.grupo]) nao('Escolha o grupo do alimento.');
     if (v.some(z => !Number.isFinite(z) || z < 0) || v[0] > 900 || v[1]+v[2]+v[3] > 101) nao('Confira os valores por 100 g: a soma de proteína, gordura e carboidrato não passa de 100.');
-    const k = 4*v[1] + 9*v[2] + 4*v[3]; if (Math.abs(k - v[0]) > Math.max(40, v[0]*.25)) nao(`Os números não fecham: pelos nutrientes seriam ${num(k,0)} kcal. Confira se tudo está por 100 g.`);
+    const k = 4*v[1] + 9*v[2] + 4*v[3]; if (Math.abs(k - v[0]) > Math.max(40, v[0]*.25)) { const t = `Os números não fecham: pelos nutrientes seriam ${num(k,0)} kcal. Confira se tudo está por 100 g.`; nao(t, t); }
     c.alim[proximo(c.alim)] = { n, g:x.grupo, v };
   } },
   novo_prato: { d:'Cria um prato com alimentos do app. As gramas são calculadas para bater a meta.', p:{ refeicao:['cafe','almoco','lanche','jantar'], nome:'texto', alimentos:'lista de ids, de 2 a 8' }, f(c, x) {
@@ -258,14 +259,16 @@ function problemas(c) {
   return a;
 }
 function fraco(o, X) { return o.i.some(a => ['carne','po'].includes(X.GRUPOA[a])) ? 'carboidrato' : 'proteína'; }
-export function avisos(depois, antes, hoje) { const a = problemas(depois), doi = antes && depois.poupar.some(x => !antes.poupar.includes(x));
+// Avisos que contam algo do corpo. Aparecem na prévia, mas não vão para o assistente com IA.
+export const DO_CORPO = /^(magro|idade|alto|piso|fraco)/;
+export function avisos(depois, antes, hoje, fora) { const a = problemas(depois), doi = antes && depois.poupar.some(x => !antes.poupar.includes(x));
   if (doi) a.set('dor', 'Trocar o exercício alivia, mas não trata. Se a dor for forte, inchar ou voltar a cada treino, pare e procure um médico ou fisioterapeuta.');
   if (antes && !semConta(depois.perfil) && depois.perfil && depois.perfil.d !== antes.perfil?.d) {
     const l = c => [c.kcal && `${c.kcal > 0 ? 'mais' : 'menos'} ${num(Math.abs(c.kcal),0)} kcal`, c.prot && `${c.prot} g de proteína`].filter(Boolean);
     if (!antes.perfil && l(antes).length) a.set('mao', `Seu ajuste à mão (${juntar(l(antes))}) volta ao padrão, porque valia para a dieta anterior.`);
     else if (l(depois).length) a.set('mao', `Seu ajuste à mão (${juntar(l(depois))}) continua valendo.`);
   }
-  const b = antes ? problemas(antes) : new Map(); return [...a].filter(([k, t]) => b.get(k) !== t).map(x => x[1]); }
+  const b = antes ? problemas(antes) : new Map(); return [...a].filter(([k, t]) => b.get(k) !== t && !fora?.test(k)).map(x => x[1]); }
 
 // ---------- calibração pela balança ----------
 // Compara a queda real de peso com a esperada na dieta e sugere o ajuste de calorias. 1 kg de gordura: cerca de 7.700 kcal.

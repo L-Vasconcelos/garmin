@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 29/12/2026: versão `raia-13` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
+Estado em 29/12/2026: versão `raia-14` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -41,8 +41,13 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
   - Aviso de que o apito não toca com o iPhone no silencioso. Tocar mesmo assim poderia parar a música: decisão do usuário.
   - Ajustar > Treino ganhou Dias de musculação; Menos tempo hoje subiu para o começo da tela; Hoje deixa registrar corrida em dia sem corrida no plano.
   - Folhas: o X fica visível ao rolar, o leitor de tela lê o título, e o aviso não fica mais escondido atrás delas.
-- [ ] Ver a `raia-13` no iPhone. O aviso dentro da folha, o X ao rolar e a leitura por VoiceOver só foram testados no computador.
-- [ ] Faltam 6 pontos de privacidade e segurança da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
+- [ ] Ver a `raia-13` e a `raia-14` no iPhone. O aviso dentro da folha, o X ao rolar e a leitura por VoiceOver só foram testados no computador.
+- [x] `raia-14`, publicada em 29/12/2026 com o sim do usuário. Corrige 4 pontos de privacidade e segurança da revisão:
+  - "Apagar meus dados" e "Apagar sono e coração" apagam também os batimentos de corridas e treinos. Do histórico de mudanças saem as calorias e as gramas.
+  - Com a IA ligada, metas de calorias e proteína e gramas dos pratos não são mais enviadas, porque dariam para calcular o peso. O app diz o que vai e o que fica. Quando ele recusa um pedido feito à IA, a tela mostra o motivo com os números.
+  - Texto enorme e quebrado, colado na tela Garmin ou App Saúde, não trava mais o app.
+  - Ações da publicação presas ao código conferido, biblioteca da IA conferida a cada teste e página sem permissões sobrando.
+- [ ] Faltam 2 pontos da mesma revisão, que dependem de decisão do usuário. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
 - Início do bloco 1 em 04/01/2027 confirmado de novo pelo usuário em 28/12/2026.
 
 Como ficou:
