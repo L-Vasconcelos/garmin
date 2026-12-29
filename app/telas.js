@@ -84,8 +84,15 @@ export const seriesHoje = () => { const v = ag(hoje()).semana.v; return cansado(
 
 let tAviso;
 // Logo depois de uma falha ao gravar, a mensagem de sucesso de quem chamou não aparece por cima.
-export function avisar(t, ms = 4200) { if (Date.now() - falhou < 1500) return; const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), ms); }
-export function folha(html) { const f = $('#folha'); f.innerHTML = `<div class="fl">${html}</div><button class="fecha" data-a="fechar" aria-label="Fechar" autofocus>${FECHA}</button>`; if (!f.open) f.showModal(); f.scrollTop = 0; }
+// Com a folha aberta, o aviso entra nela: fora, ele ficaria atrás e o leitor de tela não o leria.
+const casaAviso = () => { const a = $('#aviso'), f = $('#folha'), casa = f.open ? f : document.body; if (a.parentNode !== casa) casa.append(a); return a; };
+export function avisar(t, ms = 4200) { if (Date.now() - falhou < 1500) return; const a = casaAviso(); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), ms); }
+// O título dá nome à folha e recebe o foco, também quando o conteúdo troca com ela aberta. O X fica preso no alto ao rolar.
+export function folha(html) {
+  const f = $('#folha'), a = $('#aviso'); if (f.contains(a)) document.body.append(a);
+  f.innerHTML = `<div class="fx"><button class="fecha" data-a="fechar" aria-label="Fechar">${FECHA}</button></div><div class="fl">${html}</div>`;
+  const h = $('h2', f); h.id = 'nomefolha'; h.tabIndex = -1; h.autofocus = true; if (!f.open) f.showModal(); if (a.classList.contains('on')) f.append(a); f.scrollTop = 0; h.focus({ preventScroll:true });
+}
 export const fechar = () => { const f = $('#folha'); if (f.open) f.close(); };
 export const voltar = (a = 'voltaraba', t = ABAS[ui.de][0]) => `<div class="m"><button class="lk volta" data-a="${a}">${VOLTA}${t}</button></div>`;
 const linha = (a, b, c = '') => `<span><b>${a}</b>${b ? `<small>${b}</small>` : ''}</span>${c}`;
@@ -110,9 +117,11 @@ const hm = m => `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
 function blocoCorpo(a) {
   const z = corpo(); if (!z) return `<section class="bl m"><h2>Sem sono e coração hoje</h2><p>Esses dados vêm da Garmin e ainda não chegaram. Sem eles, siga o plano e alivie se o corpo pedir.</p><button class="lk" data-a="garmin">Buscar na Garmin</button></section>`;
   const c = a.corrida && R.aliviar(a.corrida), porque = z.motivos.length ? maiuscula(z.motivos.length > 1 ? z.motivos.slice(0,-1).join(', ') + ' e ' + z.motivos.at(-1) : z.motivos[0]) + '.' : '';
-  const muda = [c?.aliviada && (['l','x'].includes(c.tipo) ? `Encurtei a corrida de hoje para ${R.num(c.km)} km.` : 'Troquei a corrida de hoje por uma leve.'), a.treino && (seriesHoje() < a.semana.v ? 'Tirei uma série de cada exercício da musculação.' : 'Na musculação, use cargas mais leves.')].filter(Boolean).join(' ');
+  // O que já foi feito hoje, ou está aberto, não muda mais: o texto fala só do que ainda vem.
+  const z0 = M.S.sessao, aberto = z0 && z0.voltas > seriesHoje(), correu = !!corridaFeita(hoje()), treinou = a.treino && treinoFeito(hoje(), a.treino);
+  const muda = [!correu && c?.aliviada && (['l','x'].includes(c.tipo) ? `Encurtei a corrida de hoje para ${R.num(c.km)} km.` : 'Troquei a corrida de hoje por uma leve.'), aberto ? 'O treino aberto continua com as séries do começo: pule a última de cada exercício.' : a.treino && !treinou && (seriesHoje() < a.semana.v ? 'Tirei uma série de cada exercício da musculação.' : 'Na musculação, use cargas mais leves.')].filter(Boolean).join(' ');
   const [t, x] = z.n === 0 ? ['Corpo pronto para treinar', `${z.sono != null && z.normal && z.situacao ? 'Sono e coração estão dentro do seu normal.' : 'O que chegou do relógio está dentro do normal.'} Siga o plano.`]
-    : z.n === 1 ? ['Dá para treinar', `${porque} Um sinal só não muda o treino, mas vá pelo que sentir.`] : z.n === 2 ? ['Hoje vale segurar', `${porque} ${muda}`] : ['Hoje é dia de descansar', `${porque} Troque o treino por uma caminhada.`];
+    : z.n === 1 ? ['Dá para treinar', `${porque} Um sinal só não muda o treino, mas vá pelo que sentir.`] : z.n === 2 ? ['Hoje vale segurar', `${porque} ${muda || 'Pegue leve no resto do dia e durma cedo.'}`] : ['Hoje é dia de descansar', `${porque} ${z0 ? 'Encerre o treino aberto, salve o que já fez e descanse.' : (a.treino && !treinou) || (a.corrida && !correu) ? 'Troque o treino por uma caminhada.' : 'Descanse o resto do dia.'}`];
   return `<section class="bl m"><h2>${t}</h2><p>${x}</p><dl class="tres"><div><dt>Sono</dt><dd>${z.sono != null ? hm(z.sono) : 'sem dado'}</dd></div><div><dt>Coração em repouso</dt><dd>${z.fc != null ? `${Math.round(z.fc)} bpm` : 'sem dado'}</dd></div><div><dt>Variação do coração</dt><dd>${z.situacao || (z.vfc != null ? `${Math.round(z.vfc)} ms` : 'sem dado')}</dd></div></dl></section>`;
 }
 // Por que esta corrida hoje, em uma ou duas frases.
@@ -139,6 +148,8 @@ function cartaoPare(d, t, c) {
 function cartaoCorrida(d, c, ok) {
   return `<section class="painel ${c.tipo === 'x' && !ok ? 'op' : 'am'}"><div class="tp"><div><p class="qd">${ok ? 'Feita' : `Hoje, ${hora(horaCorrida(c))}`}</p><h2>${c.n}</h2></div><p class="gig">${R.num(ok ? ok.km : c.km)}<span> km</span></p></div><p>${ok ? `${feitaTxt(ok)}.` : porqueCorrida(c, d)}</p><button class="bt" data-a="vercorrida" data-v="${d}">Ver corrida</button></section>`;
 }
+// Dia sem corrida no plano: quem correu mesmo assim registra por aqui.
+const correuHoje = d => { const x = corridaFeita(d); return `<div class="m"><button class="lk" data-a="regcorrida" data-v="${x ? d : ''}">${x ? `Corrida de hoje: ${R.num(x.km,2)} km em ${R.tempo(x.seg)}` : 'Correu hoje? Registrar corrida'}</button></div>`; };
 export function telaHoje() {
   const S = M.S, d = hoje(), a = ag(d), s = a.semana, w = semana(R.segunda(d)), c = corridaDo(d), okc = w.corridas.find(x => x.d === d)?.ok || null, reg = verDia(d), H = C.horas, T = {}, g = quandoGarmin();
   // Horários das refeições, empurrados quando o treino ou a corrida caem em cima delas.
@@ -155,7 +166,7 @@ export function telaHoje() {
   ${S.sessao ? `<div class="m"><button class="bt" data-a="retomar">Continuar ${nomeTreino(S.sessao.t)}</button></div>` : ''}
   <div class="m bl">${barra(w)}${legenda(w)}${s.w < 1 ? `<p class="peq"><strong>O bloco 1 começa em ${dataCurta(C.inicio)}.</strong> ${s.nota}</p>` : s.w > SEMANAS.length ? `<p class="peq"><strong>Bloco completo.</strong> <button class="lk" data-a="aj" data-v="inicio">Começar outro bloco</button></p>` : ''}</div>
   ${blocoCorpo(a)}${nota(avisoMedico())}${c && !okc && !faltaC ? nota(avisoDor()) : ''}
-  ${cartoes || `<section class="bl m"><h2>Hoje é descanso</h2><p>Uma caminhada de 30 minutos solta a perna e gasta um pouco mais.</p></section>`}
+  ${cartoes || `<section class="bl m"><h2>Hoje é descanso</h2><p>Uma caminhada de 30 minutos solta a perna e gasta um pouco mais.</p></section>`}${c ? '' : correuHoje(d)}
   ${avisoTroca()}
   <section class="m bl"><h2>Comida de hoje</h2><div class="ls">${sup.length ? lin(sup.every(x => reg.sup[x.id]), 'supl', '', 'Suplementos', sup.map(x => x.n).join(', '), 'cedo') : ''}${REFS_DIA.map(r => { const p = prato(d, r); return [T[r], lin(reg.ref[r], 'ref', r, REF[r], SEMCONTA ? p.n : `${p.n}, ${R.num(p.kcal,0)} kcal`, hora(T[r]))]; }).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('')}</div>
   ${SEMCONTA ? '' : `<p class="peq">Marcado até agora: ${R.num(sm('kcal'),0)} de ${R.num(m.kcal,0)} kcal e ${R.num(sm('p'),0)} de ${m.p} g de proteína.${C.perfil ? '' : ' Essa meta é de exemplo. <button class="lk" data-a="aj" data-v="perfil">Calcular a minha</button>'}</p>`}
@@ -167,9 +178,9 @@ export function telaHoje() {
 const diasPadrao = () => !C.prog && ['A','B','C','l','q','x'].every(k => C.dias[k] === PADRAO.dias[k]) && [0,6].includes(C.dias.g);
 const padrao = () => diasPadrao() && !Object.values(TREINOS).some(t => t.mudou);
 export function telaSemana() {
-  const h = hoje(), agora = ag(h).semana, prox = ui.prox ?? agora.w < 1, seg = R.somaDias(R.segunda(h), prox ? 7 : 0), w = semana(seg), s = w.s, n = SEMANAS.length;
+  const h = hoje(), agora = ag(h).semana, prox = !!ui.prox, seg = R.somaDias(R.segunda(h), prox ? 7 : 0), w = semana(seg), s = w.s, n = SEMANAS.length;
   const onde = s.w < 1 ? `O bloco 1 começa em ${dataCurta(C.inicio)}. ${s.nota}` : agora.w < 1 && s.w === 1 ? `O bloco 1 começa em ${dataCurta(C.inicio)}. Esta é a semana 1 de ${n}. ${s.nota}` : s.w > n ? s.nota : `Bloco 1, semana ${s.w} de ${n}. ${s.nota}`;
-  const lin = (d, cor, t, sub, st, a, v) => `<${a ? `button data-a="${a}" data-v="${v}"` : 'div'} class="ds ${d === h ? 'hj' : ''}"><span class="dd">${d === h ? 'hoje' : CURTO[dow(d)]}</span><i class="${cor}"></i><span><b>${t}</b><small>${sub}</small></span><em>${st}</em></${a ? 'button' : 'div'}>`;
+  const lin = (d, cor, t, sub, st, a, v) => `<${a ? `button data-a="${a}" data-v="${v}"` : 'div'} class="ds ${d === h ? 'hj' : ''}"><span class="dd">${d === h ? 'hoje' : CURTO[dow(d)]}<small>${dataCurta(d)}</small></span><i class="${cor}"></i><span><b>${t}</b><small>${sub}</small></span><em>${st}</em></${a ? 'button' : 'div'}>`;
   const linhas = w.ds.flatMap(d => {
     const t = w.treinos.find(x => x.d === d), c = w.corridas.find(x => x.d === d);
     if (!t && !c) return [lin(d, '', 'Descanso', 'Caminhar conta', '')];
@@ -178,9 +189,9 @@ export function telaSemana() {
   }).join('');
   const porque = padrao() ? [...(TREINOS.D ? [['Dias extras só de superiores.', 'Braço, ombro e abdômen ganham séries, e a perna continua com a mesma carga.']] : []), ['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Na segunda ao meio-dia e na quinta, ele não encosta na corrida forte de quarta. A corrida de segunda à noite é sempre leve.'], ['Carga alta na quinta.', `Agachamento pesado, de ${faixaTxt(EX.agacho)} repetições. É o tipo de força com melhor resultado nos estudos com corredores.`], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ['Coringa na sexta.', `Leve e só se a perna estiver boa.${[0,1,2,3,4,5,6].some(d => !Object.values(C.dias).includes(d)) ? ' Mesmo com ela, sobra um dia inteiro de descanso.' : ''}`]]
     : [['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Deixe pelo menos um dia entre ele e a corrida forte.'], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ...(C.dias.x === null ? [] : [['Coringa é opcional.', 'Leve e só se a perna estiver boa.']])];
-  return `<div class="m bl"><h1>${prox && agora.w >= 1 ? 'Semana que vem' : 'Sua semana'}</h1><p>${onde}</p>${s.w > n ? '<button class="bt" data-a="aj" data-v="inicio">Começar outro bloco</button>' : ''}
+  return `<div class="m bl"><h1>${prox ? 'Semana que vem' : 'Esta semana'}</h1><p><strong>${dataCurta(seg)} a ${dataCurta(w.ds[6])}.</strong> ${onde}</p>${s.w > n ? '<button class="bt" data-a="aj" data-v="inicio">Começar outro bloco</button>' : ''}
   <p class="peq">Corrida longa no</p>${segmentos('Dia da corrida longa', [[6,'Sábado',C.dias.g === 6],[0,'Domingo',C.dias.g === 0]], 'longa')}</div>
-  <div class="m"><div class="ls">${linhas}</div><button class="lk" data-a="prox" data-v="${prox ? '' : '1'}">${prox ? 'Ver a semana de agora' : 'Ver a semana que vem'}</button></div>
+  <div class="m"><div class="ls">${linhas}</div><button class="lk" data-a="prox" data-v="${prox ? '' : '1'}">${prox ? 'Ver esta semana' : `Ver a semana que vem, de ${dataCurta(R.somaDias(seg, 7))}`}</button></div>
   <section class="m bl"><h2>Como os dois se encaixam</h2><div class="ls">${porque.map(([t, x]) => `<p><strong>${t}</strong> ${x}</p>`).join('')}</div>
   <button class="bt vaz" data-a="estudos">Ver os estudos</button><button class="bt" data-a="aj" data-v="semana">Ajustar semana</button></section>`;
 }
@@ -219,45 +230,53 @@ export function telaTreino() {
   };
   const pares = T.tri.some(x => x.ex.length === 2), dia = C.dias[t];
   return `${voltar()}<section class="painel az"><p class="qd">${dia === null ? 'Sem dia marcado' : `${DIAS[dia]}, ${hora(C.horas.treino)}`}, ${minTreino(T)} min</p><h1>${nomeTreino(t)}</h1><p>${textoTreino(t)}</p>
-  <button class="bt claro" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? 'Continuar o treino aberto' : 'Começar treino'}</button></section>
+  <button class="bt claro" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? 'Continuar o treino aberto' : 'Começar treino'}</button>${S.sessao ? '' : `<button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button>`}</section>
   <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${C.dias[k] === null ? 'sem dia' : CURTO[C.dias[k]]}`, k === t]), 'vertreino')}</div>${nota(avisoMedico())}${avisoTroca()}
   ${T.tri.map(x => `<section class="m bl"><div class="cab"><h2>${esc(x.n)}</h2><span class="peq">descanso ${descanso(x.desc)}</span></div><div class="ls">${x.ex.map(e => lin(x, e)).join('')}</div></section>`).join('')}
-  <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Faça um de cada vez. ' : ''}Carga e repetições você marca aqui; o relógio entra com tempo e batimentos.</p>
-  <div class="linkis"><button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div></div>`;
+  <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Durante o treino, toque em Ocupado e faça um de cada vez. ' : ''}Carga e repetições você marca aqui; o relógio entra com tempo e batimentos. ${SILENCIO}</p>
+  <div class="linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div></div>`;
 }
 
+const SILENCIO = 'Com o iPhone no silencioso, o apito do descanso não toca.';
 // A sessão guarda uma cópia da montagem: mudar o plano no meio não bagunça o treino aberto.
 export const daSessao = z => z.tri ? { tri:z.tri } : TREINOS[z.t] || TREINOS[Object.keys(TREINOS)[0]];
 // Uma anilha pequena por série: as cheias já foram feitas.
-function discos(T, z) {
-  let i = 0; return `<div class="discos" role="img" aria-label="${z.log.length} séries feitas">${T.tri.map(x => `<span style="flex:${voltas(x, z.voltas)*x.ex.length}">${Array.from({ length:voltas(x, z.voltas)*x.ex.length }, () => `<i class="${i < z.log.length ? 'ok' : i === z.log.length ? 'vez' : ''}" data-i="${i++}"></i>`).join('')}</span>`).join('')}</div>`;
+function discos(T, z, p) {
+  return `<div class="discos" role="img" aria-label="${z.log.length} séries feitas">${T.tri.map((x, t) => { const n = voltas(x, z.voltas)*x.ex.length, f = z.log.filter(y => y.t === t).length; return `<span style="flex:${n}">${Array.from({ length:n }, (_, i) => `<i class="${i < f ? 'ok' : i === f && t === p.t ? 'vez' : ''}"></i>`).join('')}</span>`; }).join('')}</div>`;
 }
+// Carga e repetições sugeridas para a série da vez: a da série anterior, a de quem já pode subir ou a do último treino.
+function sugerir(z, p, l, e) {
+  const g = R.sugestao(M.S.treinos, e), ant = z.log.filter(x => x.t === p.t && x.l === l && x.reps && x.ex === e).at(-1); // carga do exercício trocado não vale para o novo
+  return { g, ant, kg:ant?.kg ?? (g.sobe ? g.kg : g.u?.s[p.v]?.kg ?? g.kg) ?? '', reps:ant?.reps ?? g.reps };
+}
+// O que vem depois da série da vez: o fim do treino, o descanso ou outro exercício do bloco (a posição dele).
+const depois = (z, T, p) => { const log = [...z.log, { t:p.t, l:p.l, reps:1 }], n = R.posicao(log, T.tri, z.voltas, z.sep); return n.fim ? 'fim do treino' : R.pedeDescanso(log, p, n, z.sep) ? 'descanso' : n.l; };
+const alvo = E => `${faixaTxt(E)} ${E.u === 's' ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}`;
 export function telaSessao() {
-  const S = M.S, z = S.sessao, T = daSessao(z), p = R.posicao(z.log.length, T.tri, z.voltas);
+  const S = M.S, z = S.sessao, T = daSessao(z), p = R.posicao(z.log, T.tri, z.voltas, z.sep);
   if (z.desc) return telaDescanso(p, T);
-  const X = T.tri[p.t], exs = X.ex.map((e, l) => z.troca[`${p.t}-${l}`] || e);
+  const X = T.tri[p.t], exs = X.ex.map((e, l) => z.troca[`${p.t}-${l}`] || e), pares = exs.filter((_, l) => z.log.filter(x => x.t === p.t && x.l === l).length < p.de).length > 1;
   const linhas = exs.map((e, l) => {
-    const E = EX[e], seg = E.u==='s', feitas = z.log.filter(x => x.t===p.t && x.l===l), faixa = `${faixaTxt(E)} ${seg ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}`;
+    const E = EX[e], seg = E.u==='s', feitas = z.log.filter(x => x.t===p.t && x.l===l), faixa = alvo(E);
     const hist = feitas.map(x => x.reps ? (x.kg ? `${R.num(x.kg)} × ${x.reps}` : `${x.reps}${seg ? ' s' : ''}`) : 'pulou').join(', ');
     if (l !== p.l) return `<div class="sr">${linha(E.n, hist || faixa)}</div>`;
-    const g = R.sugestao(S.treinos, e), ant = feitas.filter(x => x.reps && x.ex === e).at(-1); // carga do exercício trocado não vale para o novo
-   
-    const kg = z.kg ?? ant?.kg ?? (g.sobe ? g.kg : g.u?.s[p.v]?.kg ?? g.kg) ?? '', reps = z.reps ?? ant?.reps ?? g.reps, pr = seg ? 5 : 1;
+    const { g, ant, ...s } = sugerir(z, p, l, e), kg = z.kg ?? s.kg, reps = z.reps ?? s.reps, pr = seg ? 5 : 1;
     return `<div class="sr vez"><h2>${E.n}</h2><p class="peq">${faixa}${g.u ? `. Última vez: ${g.u.s.map(x => x.kg ? `${R.num(x.kg)} × ${x.reps}` : x.reps).join(', ')}` : ''}</p>${g.sobe && g.kg && !ant ? '<p><strong>Você bateu o topo da faixa. Suba a carga.</strong></p>' : ''}
     ${E.u==='kg' || E.u==='hal' ? `<div class="passo"><button data-a="kg" data-v="-${E.p}" aria-label="Menos ${R.num(E.p)} quilos">−</button><label><input id="ikg" inputmode="decimal" autocomplete="off" value="${kg==='' ? '' : R.num(kg,2)}" placeholder="0" aria-label="Carga em quilos"> ${unidade(E)}</label><button data-a="kg" data-v="${E.p}" aria-label="Mais ${R.num(E.p)} quilos">+</button></div>` : ''}
     <div class="passo"><button data-a="rep" data-v="-${pr}" aria-label="Menos ${pr}">−</button><label><input id="irep" inputmode="numeric" autocomplete="off" value="${reps}" aria-label="${seg ? 'Segundos' : 'Repetições'}"> ${seg ? 'seg' : 'rep'}</label><button data-a="rep" data-v="${pr}" aria-label="Mais ${pr}">+</button></div>
-    <div class="linkis"><button class="lk" data-a="ver" data-v="${e}">Como fazer</button><button class="lk" data-a="trocar" data-v="${p.t}-${l}">Trocar</button><button class="lk" data-a="pular">Pular</button></div></div>`;
+    <div class="linkis"><button class="lk" data-a="ver" data-v="${e}">Como fazer</button><button class="lk" data-a="trocar" data-v="${p.t}-${l}">Trocar</button><button class="lk" data-a="pular">Pular</button>${pares ? '<button class="lk" data-a="ocupado" aria-label="Aparelho ocupado">Ocupado</button>' : ''}</div></div>`;
   }).join('');
-  const prox = p.l < exs.length-1 ? EX[exs[p.l+1]].n : p.v < p.de-1 || p.t < T.tri.length-1 ? 'descanso' : 'fim do treino';
+  const d = depois(z, T, p), prox = typeof d === 'number' ? EX[exs[d]].n : d;
   return `<div class="sessao"><div class="sbar"><span><b>${nomeTreino(z.t)}</b><small id="crono"></small></span><span class="linkis">${z.log.length ? '<button class="lk" data-a="desfazer">Desfazer</button>' : ''}<button class="lk" data-a="sair">Sair</button></span></div>
-  ${discos(T, z)}<div class="cab m"><h1>${esc(X.n)}</h1><span class="peq">série ${p.v+1} de ${p.de}</span></div>
+  ${discos(T, z, p)}<div class="cab m"><h1>${esc(X.n)}</h1><span class="peq">série ${p.v+1} de ${p.de}</span></div>
   <div class="srs">${linhas}</div><button class="bt duas" data-a="feita">Série feita<small>A seguir: ${prox}</small></button></div>`;
 }
 function telaDescanso(p, T) {
-  const X = T.tri[p.t], z = M.S.sessao, e = EX[z.troca[`${p.t}-0`] || X.ex[0]];
+  const X = T.tri[p.t], z = M.S.sessao, ids = X.ex.map((e, l) => z.troca[`${p.t}-${l}`] || e), id = ids[p.l], e = EX[id], { g, ant, kg } = sugerir(z, p, p.l, id);
+  const carga = kg ? `${g.sobe && !ant ? 'Suba para ' : ''}${R.num(kg,2)} ${unidade(e)}, ` : '', junto = ids[depois(z, T, p)];
   return `<div class="descanso"><div class="sbar"><b>Descanso</b><button class="lk" data-a="desfazer">Desfazer última</button></div>
-  <div><p class="rel" id="rel" role="timer">0:00</p><div class="cano" id="cano"><i></i></div></div>
-  <div><p>${p.v === 0 ? `A seguir: ${esc(X.n.toLowerCase())}` : `Série ${p.v+1} de ${p.de}`}</p><h2>${e.n}</h2></div>
+  <div><p class="rel" id="rel" role="timer">0:00</p><div class="cano" id="cano"><i></i></div>${z.desc.um ? `<p class="som">${SILENCIO}</p>` : ''}</div>
+  <div><p>${p.v === 0 ? `A seguir: ${esc(X.n.toLowerCase())}` : `Série ${p.v+1} de ${p.de}`}</p><h2>${e.n}</h2><p class="carga">${carga}${alvo(e)}</p>${junto ? `<p>Depois, sem descanso: ${EX[junto].n.toLowerCase()}</p>` : ''}</div>
   <div class="bl"><div class="dupla"><button class="bt vaz" data-a="mais" data-v="-15">−15 s</button><button class="bt vaz" data-a="mais" data-v="15">+15 s</button></div><button class="bt claro" data-a="voltar">Começar agora</button></div></div>`;
 }
 // Quanto do descanso já passou, de 0 a 1.
@@ -277,7 +296,7 @@ export function telaCorrida() {
   ${ok ? `<p><strong>Feita${ok.d === d ? '' : ` em ${dataCurta(ok.d)}`}:</strong> ${feitaTxt(ok)}.</p><button class="bt" data-a="regcorrida" data-v="${ok.d}">Ver registro</button>`
     : `<p>${comoCorrer(c)}</p><p>Corra com o relógio. Depois, busque na Garmin ou registre à mão.</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}${nota(avisoMedico())}${nota(avisoDor())}
   <section class="m bl"><h2>Últimas corridas</h2>${S.corridas.length ? `<div class="ls">${S.corridas.slice(ui.todas ? -40 : -4).reverse().map(x => `<button class="ln" data-a="regcorrida" data-v="${x.d}">${linha(nome(x), `${R.ritmo(x.seg/x.km)} por km${x.fc ? `, ${x.fc} bpm` : ''}`)}<em>${R.num(x.km,2)} km</em></button>`).join('')}</div>` : '<p>Nenhuma corrida ainda. A primeira aparece aqui depois de registrar ou buscar na Garmin.</p>'}
-  <div class="linkis"><button class="lk" data-a="regcorrida" data-v="">Registrar outra</button>${S.corridas.length > 4 && !ui.todas ? '<button class="lk" data-a="todascorridas">Ver mais</button>' : ''}</div></section>
+  <div class="linkis"><button class="lk" data-a="regcorrida" data-v="">${S.corridas.length ? 'Registrar outra corrida' : 'Registrar corrida'}</button>${S.corridas.length > 4 && !ui.todas ? '<button class="lk" data-a="todascorridas">Ver mais</button>' : ''}</div></section>
   <section class="m bl"><h2>Seu bloco de corrida</h2><p>${diasPadrao() ? 'Leve na segunda, forte na quarta e longa no fim de semana.' : `Por semana: ${juntar([C.dias.l !== null && 'uma leve', C.dias.q !== null && 'uma forte', 'uma longa'].filter(Boolean))}.`} O teste do fim acerta seus ritmos para o bloco seguinte.</p>
   <div class="ls">${SEMANAS.map((w, i) => `<div class="sm ${s.w === i+1 ? 'hj' : ''}"><span class="nu">${i+1}</span><span><b>${w.g?.teste ? `Teste de 5 km${fds ? ' no fim de semana' : ''}` : w.q ? w.q.n : 'Só corridas leves'}</b><small>${sub(w)}</small></span><em>${R.num(kmSemana(w))} km</em></div>`).join('')}</div>
   <p class="peq">A soma não conta a corrida coringa.</p></section>

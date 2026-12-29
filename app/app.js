@@ -11,7 +11,7 @@ const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:te
 const FUNDO = '#E9ECEE', AZUL = '#2340C7';
 
 // Na sessão, os botões mudam de função no mesmo lugar da tela. Logo depois de cada troca, um segundo toque não vale.
-let trocou = 0; const RAPIDO = ['feita','pular','voltar'];
+let trocou = 0; const RAPIDO = ['feita','pular','voltar','semcarga'];
 function desenhar(topo) {
   if (ui.aba === 'sessao') trocou = performance.now();
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
@@ -23,7 +23,8 @@ function desenhar(topo) {
   tela.innerHTML = TELAS[ui.aba]?.() ?? telaSessao();
   $('#abas').innerHTML = `<div>${Object.entries(ABAS).map(([k,[n,p]]) => `<button data-a="aba" data-v="${k}" ${k===aba ? 'aria-current="page"' : ''}><span>${ic(p)}</span>${n}</button>`).join('')}</div>`;
   if (topo) scrollTo(0, 0);
-  if (volta) [...document.querySelectorAll(`[data-a="${volta[0]}"]`)].find(b => (b.dataset.v || '') === volta[1])?.focus({ preventScroll:true });
+  // O botão tocado pode ter sumido com a troca de conteúdo: aí o foco vai para o começo da tela, e não se perde.
+  if (volta) ([...document.querySelectorAll(`#tela [data-a="${volta[0]}"], #abas [data-a="${volta[0]}"]`)].find(b => (b.dataset.v || '') === volta[1]) || tela).focus({ preventScroll:true });
   relogio();
 }
 const ir = (aba, topo = true) => { if (!ABAS[aba] && ABAS[ui.aba]) ui.de = ui.aba; ui.aba = aba; desenhar(topo); };
@@ -59,15 +60,18 @@ setInterval(relogio, 200);
 const LONGE = 6*36e5, ultima = z => z.ult || z.ini + z.log.length*12e4, parado = z => Date.now() - ultima(z) > LONGE;
 const acordar = z => { if (parado(z)) { z.ini += Date.now() - ultima(z); z.desc = null; } z.ult = Date.now(); };
 const outroDia = () => parado(M.S.sessao) && M.S.sessao.log.some(x => x.reps);
-function registrar(pulou) {
-  const z = M.S.sessao, T = daSessao(z), p = R.posicao(z.log.length, T.tri, z.voltas), ex = z.troca[`${p.t}-${p.l}`] || T.tri[p.t].ex[p.l];
+const vez = z => R.posicao(z.log, daSessao(z).tri, z.voltas, z.sep);
+function registrar(pulou, semCarga) {
+  const z = M.S.sessao, T = daSessao(z), p = vez(z), ex = z.troca[`${p.t}-${p.l}`] || T.tri[p.t].ex[p.l];
   const kg = $('#ikg') ? R.lerNum($('#ikg').value) : null, reps = Math.round(R.lerNum($('#irep')?.value ?? '') ?? 0);
   if (!pulou && (reps < 1 || reps > 600)) return avisar('Coloque quantas repetições você fez, ou toque em Pular.');
   if (!pulou && kg !== null && (kg < 0 || kg > 1000)) return avisar('Confira a carga.');
+  // Sem carga, a série não entra na Evolução. Pergunta uma vez por exercício em cada treino.
+  if (!pulou && !semCarga && $('#ikg') && !kg && !z.log.some(x => x.ex === ex && x.reps && !x.kg)) { trocou = performance.now(); return folha(`<h2>Salvar sem carga?</h2><p>Sem a carga, esta série de ${EX[ex].n.toLowerCase()} não conta na Evolução nem ajuda a sugerir o peso do próximo treino.</p><button class="bt" data-a="porcarga">Colocar a carga</button><button class="bt vaz" data-a="semcarga" data-v="${z.log.length}">Salvar sem carga</button>`); }
   z.log.push({ t:p.t, l:p.l, ex, kg:pulou ? null : kg, reps:pulou ? 0 : reps }); z.kg = z.reps = null; acordar(z);
-  const n = R.posicao(z.log.length, T.tri, z.voltas);
+  const n = vez(z);
   if (n.fim) return terminar();
-  if (n.l === 0) { const s = T.tri[p.t].desc; z.desc = { fim:Date.now()+s*1000, tot:s }; }
+  if (R.pedeDescanso(z.log, p, n, z.sep)) { const s = T.tri[p.t].desc; z.desc = { fim:Date.now()+s*1000, tot:s, um:!z.descansou }; z.descansou = true; }
   salvar(); desenhar(true);
 }
 function terminar() {
@@ -134,13 +138,22 @@ const acoes = {
   ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${faixaTxt(E)} ${E.u==='s' ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}.</strong> ${E.p ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : ''}</p>${M.S.sessao && ui.aba === 'sessao' ? '' : `<div class="dupla">${onde(v) ? `<button class="bt" data-a="trocarplano" data-v="${onde(v)}:${v}">Trocar no plano</button>` : ''}<button class="bt vaz" data-a="faixa" data-v="${v}">Mudar repetições</button></div>`}<a class="lk" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
   comecar:v => comecar(v),
   pouco:v => folha(`<h2>Quanto tempo você tem?</h2><p>Encurto só o treino de hoje: primeiro o descanso, depois as séries do fim. O exercício mais importante fica.</p><div class="dupla">${[20,25,30,35].map(m => `<button class="bt vaz" data-a="comecarcurto" data-v="${v}:${m}">${m} minutos</button>`).join('')}</div>`),
-  comecarcurto:v => { const [t, m] = v.split(':'); if (M.S.sessao) return avisar('Termine ou descarte o treino aberto antes.'); comecar(t, +m); },
+  comecarcurto:v => { const [t, m] = v.split(':'); if (M.S.sessao) return fechar(), avisar('Termine ou descarte o treino aberto antes.'); comecar(t, +m); },
   retomar:() => { const z = M.S.sessao, n = z.log.filter(x => x.reps).length; if (!parado(z) || !n) return acoes.retomarja(); const d = dataCurta(R.iso(new Date(z.ini))); folha(`<h2>Treino aberto desde ${d}</h2><p>${nomeTreino(z.t)}, com ${n} ${n > 1 ? 'séries feitas' : 'série feita'}.</p><button class="bt" data-a="retomarja">Continuar hoje</button><button class="bt vaz" data-a="encerrar">Salvar como feito em ${d}</button><button class="lk" data-a="descartar">Descartar</button>`); },
   retomarja:() => { ligarSom(); acordar(M.S.sessao); salvar(); fechar(); ir('sessao'); acesa(); },
   // App reaberto na tela do treino em outro dia: pergunta antes de gravar a série de ontem como de hoje.
   feita:() => { if (outroDia()) return acoes.retomar(); ligarSom(); registrar(false); acesa(); },
   pular:() => outroDia() ? acoes.retomar() : registrar(true),
-  desfazer:() => { const z = M.S.sessao, u = z.log.pop(); z.desc = null; if (u) { z.kg = u.kg; z.reps = u.reps || null; } salvar(); desenhar(true); },
+  porcarga:() => { fechar(); $('#ikg')?.focus(); },
+  semcarga:v => { fechar(); if (M.S.sessao?.log.length !== +v) return desenhar(); if (outroDia()) return acoes.retomar(); registrar(false, true); },
+  // A série desfeita volta a ser a da vez, mesmo que a ordem do bloco tenha mudado depois dela.
+  desfazer:() => { const z = M.S.sessao, u = z.log.pop(), certa = () => { const p = vez(z); return p.t === u.t && p.l === u.l; }; z.desc = null; if (u) { z.kg = u.kg ?? (u.reps ? '' : null); z.reps = u.reps || null; if (z.sep && !certa()) { delete z.sep[u.t]; if (!certa()) z.sep[u.t] = u.l; } } salvar(); desenhar(true); },
+  // Aparelho ocupado: o bloco passa a ser feito um exercício de cada vez, começando pelo que estiver livre.
+  ocupado:() => {
+    const z = M.S.sessao, X = daSessao(z).tri, p = vez(z), nome = l => EX[z.troca[`${p.t}-${l}`] || X[p.t].ex[l]].n, falta = X[p.t].ex.map((_, l) => p.de - z.log.filter(x => x.t === p.t && x.l === l).length);
+    folha(`<h2>Aparelho ocupado?</h2><p>Faça um exercício de cada vez nesta seção, com descanso depois de cada série. Qual vai primeiro?</p><div>${falta.map((n, l) => n > 0 ? `<button class="op" data-a="umporvez" data-v="${p.t}:${l}"><b>${nome(l)}</b><small>${n > 1 ? `Faltam ${n} séries` : 'Falta 1 série'}</small></button>` : '').join('')}</div>${z.sep?.[p.t] != null ? `<button class="bt vaz" data-a="umporvez" data-v="${p.t}:">Voltar a alternar</button>` : ''}`);
+  },
+  umporvez:v => { const z = M.S.sessao, [t, l] = v.split(':'), a = vez(z).l; z.sep ||= {}; if (l === '') delete z.sep[t]; else z.sep[t] = +l; if (vez(z).l !== a) z.kg = z.reps = null; salvar(); fechar(); desenhar(); },
   voltar:() => { M.S.sessao.desc = null; salvar(); desenhar(true); },
   mais:v => { const q = M.S.sessao.desc; q.fim += v*1000; q.tot = Math.max(q.tot + +v, 1); salvar(); relogio(); },
   kg:v => passo('#ikg', 'kg', v), rep:v => passo('#irep', 'reps', v),
@@ -204,7 +217,9 @@ document.addEventListener('submit', e => {
     pendente = x; folha(`<h2>Já há uma corrida em ${dataCurta(d)}</h2><p>${R.num(ja.km,2)} km em ${R.tempo(ja.seg)}. O app guarda uma corrida por dia: se trocar, essa some e fica a de ${R.num(km,2)} km.</p><button class="bt" data-a="fechar">Manter a que estava</button><button class="bt vaz" data-a="trocarcorrida">Trocar pela nova</button>`);
   }
 });
-// O aviso comum fica atrás da folha aberta, então o erro do formulário aparece dentro dela.
+// Fechou a folha: o aviso que estava nela volta para a página. Este evento chega atrasado, às vezes com outra folha já aberta.
+$('#folha').addEventListener('close', () => { const a = $('#folha #aviso'); if (a && !$('#folha').open) document.body.append(a); });
+// O erro do formulário aparece dentro dele, junto do campo.
 function erroFolha(t) { const f = $('#folha').open ? $('#folha form') : $('#tela form'); let p = $('.erro', f); if (!p) { p = document.createElement('p'); p.className = 'erro'; p.setAttribute('role', 'alert'); f.prepend(p); } p.textContent = t; p.scrollIntoView({ block:'nearest' }); }
 
 // Outra aba do app gravou: usa os dados dela em vez de gravar por cima.

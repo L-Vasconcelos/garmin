@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-12` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
+Estado em 29/12/2026: versão `raia-13` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -34,7 +34,15 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
   - Duas abas não se apagam. Na virada da meia-noite, a tela muda de dia. Registros que não abrem ficam guardados à parte, com aviso.
   - Aviso de dor na corrida para joelho e lombar, e de confirmação médica para menores, gestantes e quem amamenta.
   - App Saúde: parada de até 20 minutos não divide a corrida. Teste novo confere os arquivos de tela antes de publicar.
-- [ ] Faltam 15 pontos de uso, privacidade e segurança da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
+- [x] `raia-13`, publicada em 29/12/2026 com o sim do usuário. Corrige os 9 pontos de uso da revisão:
+  - A aba Semana abre na semana atual, com o período no alto e a data em cada dia.
+  - No treino, o botão Ocupado deixa fazer os exercícios da seção um de cada vez, começando pelo que estiver livre.
+  - Série sem carga pergunta antes de salvar, uma vez por exercício. O descanso mostra a carga da próxima série, e pular não dispara descanso à toa.
+  - Aviso de que o apito não toca com o iPhone no silencioso. Tocar mesmo assim poderia parar a música: decisão do usuário.
+  - Ajustar > Treino ganhou Dias de musculação; Menos tempo hoje subiu para o começo da tela; Hoje deixa registrar corrida em dia sem corrida no plano.
+  - Folhas: o X fica visível ao rolar, o leitor de tela lê o título, e o aviso não fica mais escondido atrás delas.
+- [ ] Ver a `raia-13` no iPhone. O aviso dentro da folha, o X ao rolar e a leitura por VoiceOver só foram testados no computador.
+- [ ] Faltam 6 pontos de privacidade e segurança da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
 - Início do bloco 1 em 04/01/2027 confirmado de novo pelo usuário em 28/12/2026.
 
 Como ficou:
@@ -193,7 +201,7 @@ Onde parou:
 - [x] Chave criada e atalho curto testado, com 4 ações: Texto com a chave, chamada do acesso, busca das atividades (`start=0&limit=20`, sem data) e copiar. O app leu a resposta de verdade.
 - [ ] Sono, variação do coração e repouso. No mesmo atalho: apagar a ação de copiar; criar as datas Hoje e De (30 dias antes) no formato `yyyy-MM-dd`; levar a busca das atividades para o fim e duplicar 3 vezes, trocando só o endereço; juntar as quatro respostas em um Texto, sem o acesso; copiar. Endereços em "Como a Garmin funciona".
 - [ ] Ver o que o relógio manda de sono e coração, quanto demora para um treino aparecer e até onde vai o histórico.
-- [ ] Tela Garmin do app: ensinar em duas partes, primeiro só as atividades, e tirar o aviso de que o caminho nunca foi testado com chave real.
+- [ ] Tela Garmin do app: ensinar em duas partes, primeiro só as atividades. O aviso de que o caminho nunca foi testado saiu na `raia-13`.
 
 Hoje o app recebe dados do Atalhos do iPhone, do arquivo do app Saúde (`app/saude.js`) e das atividades da Garmin coladas (`app/garmin.js`).
 

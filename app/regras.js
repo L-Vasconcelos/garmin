@@ -76,12 +76,23 @@ export const tempo = s => { s = Math.round(s); const h = Math.floor(s/3600), m =
 export const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits:c });
 export const lerNum = s => { const n = parseFloat(String(s).replace(/\./g, (m, i, t) => t.includes(',') ? '' : '.').replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
-// Posição da sessão a partir de quantas séries já foram feitas. Cada volta passa uma vez por exercício do bloco (1 a 3);
-// um bloco pode ter volta a mais ou a menos.
-export function posicao(feitas, tri, v) {
-  const n = tri.map(x => voltas(x, v)), k = tri.map(x => x.ex.length), total = n.reduce((a, b, i) => a+b*k[i], 0); if (feitas >= total) return { fim:true, total };
-  let t = 0, r = feitas; while (r >= n[t]*k[t]) { r -= n[t]*k[t]; t++; }
-  return { fim:false, total, t, v:Math.floor(r/k[t]), l:r%k[t], de:n[t] };
+// Posição da sessão a partir das séries já registradas. Cada volta passa uma vez por exercício do bloco (1 a 3);
+// um bloco pode ter volta a mais ou a menos. sep: blocos feitos um exercício de cada vez, com o exercício que vai primeiro.
+export function posicao(log, tri, v, sep = {}) {
+  const total = tri.reduce((a, x) => a + voltas(x, v)*x.ex.length, 0);
+  for (const [t, x] of tri.entries()) {
+    const de = voltas(x, v), n = x.ex.map((_, l) => log.filter(y => y.t === t && y.l === l).length), falta = n.findIndex(k => k < de), s = sep[t]; if (falta < 0) continue;
+    const l = s == null ? n.indexOf(Math.min(...n)) : n[s] < de ? s : falta;
+    return { fim:false, total, t, v:n[l], l, de };
+  }
+  return { fim:true, total };
+}
+// Depois da série que está em p, a próxima é n. Descansa quando a volta termina; volta em que tudo foi pulado não pede descanso.
+export function pedeDescanso(log, p, n, sep = {}) {
+  const so = sep[p.t] != null; if (!so && n.t === p.t && n.l > p.l) return false;
+  // Desta volta fazem parte a série da vez e, alternando, as dos exercícios anteriores que estão na mesma volta.
+  for (let l = so ? p.l : 0; l <= p.l; l++) { const f = log.filter(x => x.t === p.t && x.l === l); if (f.length === p.v+1 && f.at(-1).reps > 0) return true; }
+  return false;
 }
 export const ultimaVez = (treinos, ex) => {
   for (let i = treinos.length-1; i >= 0; i--) { const s = treinos[i].log.filter(x => x.ex === ex && x.reps > 0); if (s.length) return { d:treinos[i].d, s }; }

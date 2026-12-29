@@ -22,6 +22,7 @@ const diasCorrida = () => `${diasDe(['l','q','g'])}${C.dias.x === null ? '' : `,
 const LINHAS = {
   treino:() => [
     ['montar', 'Montar meu treino', C.prog ? `${ESTILOS[C.prog.estilo]}, ${Object.keys(C.prog.T).length} dias, ${C.prog.min} min. Toque para refazer` : 'Questionário: objetivo, dias, tempo e formato'],
+    ['semana', 'Dias de musculação', diasDe(LETRAS)],
     ['exercicios', 'Exercícios', trocados() ? `${trocados()} ${trocados() > 1 ? 'trocados' : 'trocado'} por você` : 'Trocar, incluir um seu, mudar repetições'],
     ['tempo', 'Tempo por treino', C.tempo ? `Até ${C.tempo} minutos` : `Cerca de ${C.prog?.min || 45} minutos`],
     ['poupar', 'Dor ou lesão', C.poupar.length ? `Poupando ${C.poupar.map(k => PARTE_CORPO[k].toLowerCase()).join(', ')}` : 'Nada para poupar'],
@@ -208,7 +209,7 @@ export function telaGarmin() {
   return `${voltar()}<div class="m bl"><h1>Garmin Connect</h1><p>${g ? `Última busca ${/h/.test(g) ? `hoje, às ${g}` : `em ${g}`}. ` : ''}Os dados vão da Garmin direto para o seu iPhone, sem servidor.</p>
   ${ui.busca === 2 ? '<button class="bt" disabled>Tudo em dia</button><button class="lk" data-a="denovo">Buscar de novo</button>' : ui.busca === 1 ? '<button class="bt" data-a="colargarmin">Colar o que chegou</button><button class="lk" data-a="denovo">O atalho não abriu</button>' : '<a class="bt" href="shortcuts://run-shortcut?name=Buscar%20Garmin" data-a="buscou">Buscar agora</a>'}
   <p class="peq">São dois toques: o app Atalhos busca e copia; você volta e cola.</p>${ui.busca === 1 ? '' : '<div class="linkis"><button class="lk" data-a="colargarmin">Já copiei, colar</button><button class="lk" data-a="colarmaogarmin">Colar à mão</button></div>'}
-  ${g ? '' : '<div class="nota"><strong>Primeira vez?</strong> Monte o atalho, mais abaixo. Este caminho ainda não foi testado com uma chave de verdade: se algo vier diferente, o app avisa e nada do que você tem é trocado.</div>'}</div>
+  ${g ? '' : '<div class="nota"><strong>Primeira vez?</strong> Monte o atalho, mais abaixo. Se algo vier diferente do esperado, o app avisa e nada do que você tem é trocado.</div>'}</div>
   <section class="m bl"><h2>O que vem da Garmin</h2><div class="ls">${fontes.map(([n, s, q]) => `<div class="ln"><span><b>${n}</b><small>${s}</small></span><small>${q}</small></div>`).join('')}</div>${sinal ? '' : '<p class="peq">Sono e coração ainda não chegaram. Até lá, a tela Hoje segue o plano sem ajustar o treino pelo cansaço.</p>'}${sinal ? '<button class="lk" data-a="apagarsinais">Apagar sono e coração</button>' : ''}</section>
   <section class="m bl"><h2>Os treinos no relógio</h2><p>As corridas do bloco de 4 de janeiro a 13 de fevereiro de 2027 estão no calendário do Garmin Connect, como foram aprovadas. Na hora, é só escolher a do dia no relógio. Se você mudar dias, volume ou começo aqui, lá não muda sozinho. A musculação fica só aqui no app.</p></section>
   <section class="m bl"><h2>O que você continua marcando</h2><p>Carga e repetições da musculação, refeições e cintura.</p></section>

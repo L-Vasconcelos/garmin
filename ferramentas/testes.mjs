@@ -59,11 +59,14 @@ test('duração conta o tempo extra de quem faz um lado por vez', () => {
   // Com tempo sobrando, as séries extras vão para os exercícios, não para o aquecimento.
   assert.ok(!N.montar(N.arrumar({ tempo:60 })).TREINOS.C.tri[0].dv);
 });
+// Registra n séries na ordem que a sessão pede e devolve o que foi marcado. pulou: números das séries puladas.
+const fazer = (n, T, v, sep = {}, log = [], pulou = []) => { log = [...log]; for (let i = 0; i < n; i++) { const p = R.posicao(log, T, v, sep); if (p.fim) break; log.push({ t:p.t, l:p.l, reps:pulou.includes(i) ? 0 : 8 }); } return log; };
+const ordem = log => log.map(x => `${x.t}${x.l}`).join(' ');
 test('posição na sessão', () => {
   const T = TREINOS.C.tri; // 1, 1, 2, 1 e 1 exercícios
-  assert.deepEqual(R.posicao(0,T,3), { fim:false, total:18, t:0, v:0, l:0, de:3 }); assert.deepEqual(R.posicao(7,T,3), { fim:false, total:18, t:2, v:0, l:1, de:3 });
-  assert.deepEqual(R.posicao(12,T,3), { fim:false, total:18, t:3, v:0, l:0, de:3 }); assert.ok(R.posicao(18,T,3).fim); assert.equal(R.posicao(0,T,2).total, 12);
-  const U = [{ ...T[0], dv:1 }, T[2], { ...T[1], dv:-1 }]; assert.deepEqual(R.posicao(4,U,3), { fim:false, total:12, t:1, v:0, l:0, de:3 }); assert.equal(R.posicao(10,U,3).de, 2);
+  assert.deepEqual(R.posicao(fazer(0,T,3),T,3), { fim:false, total:18, t:0, v:0, l:0, de:3 }); assert.deepEqual(R.posicao(fazer(7,T,3),T,3), { fim:false, total:18, t:2, v:0, l:1, de:3 });
+  assert.deepEqual(R.posicao(fazer(12,T,3),T,3), { fim:false, total:18, t:3, v:0, l:0, de:3 }); assert.ok(R.posicao(fazer(18,T,3),T,3).fim); assert.equal(R.posicao(fazer(0,T,2),T,2).total, 12);
+  const U = [{ ...T[0], dv:1 }, T[2], { ...T[1], dv:-1 }]; assert.deepEqual(R.posicao(fazer(4,U,3),U,3), { fim:false, total:12, t:1, v:0, l:0, de:3 }); assert.equal(R.posicao(fazer(10,U,3),U,3).de, 2);
 });
 test('corrida feita em outro dia conta para a sessão mais parecida da semana', () => {
   const s = semana('2027-01-11').map((a, i) => a.corrida && { d:R.somaDias('2027-01-11', i), ...a.corrida }).filter(Boolean), c = (d, km) => ({ d, km, seg:km*420 }), v = l => { const m = R.casar(s, l); return s.map(x => m.get(x)?.d.slice(-2) || '-').join(' '); };
@@ -459,8 +462,28 @@ test('treino montado: cópia estragada não entra', () => {
 });
 test('sessão com séries tradicionais e duplas segue a ordem certa', () => {
   const T = [{ ex:['supreto'], desc:120 }, { ex:['puxada','cross'], desc:60 }, { ex:['leg','stiff','lateral'], desc:90, dv:-1 }], l = [];
-  for (let i = 0; ; i++) { const p = R.posicao(i, T, 3); if (p.fim) { assert.equal(p.total, 3 + 6 + 6); break; } l.push(`${p.t}${p.v}${p.l}`); }
+  for (let i = 0; ; i++) { const p = R.posicao(fazer(i, T, 3), T, 3); if (p.fim) { assert.equal(p.total, 3 + 6 + 6); break; } l.push(`${p.t}${p.v}${p.l}`); }
   assert.deepEqual(l, ['000','010','020','100','101','110','111','120','121','200','201','202','210','211','212']);
+});
+test('aparelho ocupado: o bloco é feito um exercício de cada vez, e nenhuma série some', () => {
+  const T = [{ ex:['stiff','prancha'], desc:60 }, { ex:['leg'], desc:90 }], total = 9;
+  // Desde o começo, com o segundo exercício na frente; e no meio do bloco, seguindo com o da vez ou com o outro.
+  assert.equal(ordem(fazer(9, T, 3, { 0:1 })), '01 01 01 00 00 00 10 10 10');
+  const meio = fazer(3, T, 3); assert.equal(ordem(meio), '00 01 00');
+  assert.equal(ordem(fazer(9, T, 3, { 0:1 }, meio)), '00 01 00 01 01 00 10 10 10'); assert.equal(ordem(fazer(9, T, 3, { 0:0 }, meio)), '00 01 00 00 01 01 10 10 10');
+  // Voltar a alternar depois de três séries do mesmo: termina o que falta, sem repetir nem pular.
+  assert.equal(ordem(fazer(9, T, 3, {}, fazer(3, T, 3, { 0:1 }))), '01 01 01 00 00 00 10 10 10'); assert.equal(ordem(fazer(9, T, 3, {}, fazer(2, T, 3, { 0:0 }))), '00 00 01 01 00 01 10 10 10');
+  for (const s of [{}, { 0:0 }, { 0:1 }]) for (let n = 0; n <= total; n++) for (const s2 of [{}, { 0:0 }, { 0:1 }]) { const l = fazer(20, T, 3, s2, fazer(n, T, 3, s)); assert.equal(l.length, total); for (const [k, q] of [['00',3],['01',3],['10',3]]) assert.equal(l.filter(x => `${x.t}${x.l}` === k).length, q); assert.ok(R.posicao(l, T, 3, s2).fim); }
+  assert.deepEqual(R.posicao(fazer(4, T, 3, { 0:0 }), T, 3, { 0:0 }), { fim:false, total, t:0, v:1, l:1, de:3 }, 'a série mostrada é a do exercício, não a da volta');
+});
+test('descanso: no fim da volta, depois de cada série quando é um de cada vez, e nunca por uma volta toda pulada', () => {
+  const T = [{ ex:['stiff','prancha'], desc:60 }, { ex:['leg'], desc:90 }], pede = (n, sep, pulou) => { const l = fazer(n, T, 3, sep, [], pulou), p = R.posicao(l.slice(0, -1), T, 3, sep); return R.pedeDescanso(l, p, R.posicao(l, T, 3, sep), sep); };
+  assert.deepEqual([1,2,3,4,5,6,7,8].map(n => pede(n, {}, [])), [false,true,false,true,false,true,true,true]);
+  assert.deepEqual([1,2,3,4,5,6,7].map(n => pede(n, { 0:0 }, [])), Array(7).fill(true));
+  assert.equal(pede(2, {}, [0,1]), false, 'pulou os dois'); assert.equal(pede(2, {}, [1]), true, 'fez o primeiro e pulou o segundo'); assert.equal(pede(2, {}, [0]), true, 'pulou o primeiro e fez o segundo');
+  assert.equal(pede(7, {}, [6]), false, 'pulou a série de um exercício só'); assert.equal(pede(2, { 0:0 }, [1]), false, 'um de cada vez, pulou'); assert.equal(pede(1, {}, [0]), false, 'pulou o primeiro do par');
+  // Duas séries só do primeiro e volta a alternar: pular a primeira do segundo não descansa de novo; fazer, sim.
+  const log = fazer(2, T, 3, { 0:0 }), p = R.posicao(log, T, 3), depois = reps => { const l = [...log, { t:p.t, l:p.l, reps }]; return R.pedeDescanso(l, p, R.posicao(l, T, 3)); }; assert.deepEqual([p.l, p.v, depois(0), depois(8)], [1, 0, false, true]);
 });
 test('aviso de troca: carga parada na maioria dos exercícios', () => {
   const s = (d, ex, kg, reps) => ({ d, log:[{ ex, kg, reps }] }), exs = ['supreto','agacho','puxada','leg','stiff'];
