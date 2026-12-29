@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-9` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, publicada com o sim do usuário. Falta reinstalar no iPhone.
+Estado em 28/12/2026: versão `raia-9` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -8,7 +8,7 @@ Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e con
 Falta, nesta ordem:
 - [x] O usuário viu o resultado e mandou publicar em 28/12/2026. Um push na `main` publica sozinho.
 - [ ] Reinstalar no iPhone, uma vez só, depois de publicar (passos em "Depois do sim").
-- [ ] Testar a Garmin com uma chave real. O leitor segue os campos da documentação oficial, mas nunca viu uma resposta de verdade.
+- [x] Testar a Garmin com uma chave real: em 28/12/2026 as atividades chegaram ao app. Sono e coração ficaram para depois, a pedido do usuário (parte 3).
 - [ ] Aprovar a quilometragem dos blocos 2 e 3 antes de 15/02/2027. Até lá, depois da semana 6, o app repete as quantidades da semana 3 e oferece recomeçar o bloco.
 
 Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar as corridas):
@@ -16,7 +16,7 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
 - [x] D, 30 min: face pull + abdominal na polia; rosca com halteres + crucifixo inverso; rosca martelo + prancha. E, 31 min: desenvolvimento + remada com peito apoiado; tríceps francês + elevação lateral; rosca na polia + tríceps na corda. Tudo com 3 séries e 60 s de descanso (75 s no primeiro bloco da E).
 - [x] Séries por semana com os dois: bíceps 15, tríceps 13,5, ombro 12, ombro de trás 7,5, abdômen 12, costas 12. Peito e toda a perna ficam iguais.
 - [x] Publicado em 28/12/2026 com o sim do usuário.
-- [ ] Ele marcar quarta e sexta no iPhone. Sugestão: começar na semana 2, em 11/01.
+- [x] D e E apareceram no iPhone dele em 28/12/2026. Sugestão dada: começar na semana 2, em 11/01.
 
 Como ficou:
 - [x] Abas Hoje, Semana, Comida e Evolução, mais Musculação, Corrida, Estudos e Garmin. A barra com anilhas mostra a semana.
@@ -99,7 +99,7 @@ Depois do sim, nesta ordem:
 - Musculação fora do Garmin, a pedido do usuário no mesmo dia: os três treinos de força criados foram apagados. O plano de musculação aprovado continua valendo para o app. O site aceita pares no mesmo bloco de repetição, se um dia voltar.
 - A quilometragem ficou como aprovada, por escolha do usuário, avisado de que a primeira longa, de 8 km, passa do que ele vinha correndo.
 - [ ] Sincronizar o relógio pelo app Garmin Connect do celular e ver se o treino de 04/01 aparece.
-- [ ] Testar a Garmin com uma chave real pelo app Atalhos: se a chamada funciona, até que data o histórico volta, quais dados o relógio traz e quanto demora para um treino aparecer.
+- [x] Testar a Garmin com uma chave real pelo app Atalhos: a chamada funciona. O que ficou sem resposta está na parte 3.
 - [x] Trocar a prova pelos blocos e entrar com a musculação nova. Cópias de segurança antigas continuam abrindo.
 - [x] Construir as telas novas.
 - [x] Mostrar antes de publicar.
@@ -154,7 +154,7 @@ Regras decididas em 21/12/2026:
 - [x] Montar meu treino no iPhone: responder o questionário, conferir a prévia, fazer um treino em séries tradicionais e voltar ao original.
 - [x] Preencher o perfil no iPhone: teclado numérico, prévia e botão de pular.
 - [ ] Instalar no iPhone e fazer um treino completo: som do descanso, tela acesa, teclado, colar.
-- [ ] Montar o atalho Buscar Garmin seguindo a tela e corrigir os nomes das ações que estiverem diferentes. O do app Saúde, antes chamado Raia, agora é Buscar Saúde e só serve para quem não usa a Garmin.
+- [ ] Conferir os nomes das ações do atalho na tela Garmin (ver a parte 3). O atalho do app Saúde, antes chamado Raia, agora é Buscar Saúde e só serve para quem não usa a Garmin.
 - [ ] Trazer o histórico com um arquivo exportado de verdade (só testei com arquivo simulado).
 - [ ] Ligar o assistente com uma chave válida e fazer alguns pedidos reais. Até agora só a recusa de chave errada foi testada na API; o resto, com respostas simuladas.
 - [ ] Testar em Android, se o app não for ficar só no iPhone.
@@ -168,11 +168,18 @@ Decidido em 15/12/2026: as corridas vão ficar no Garmin Connect, e a integraç�
 
 Sem conexão com o Strava: a política da API limita a guarda dos dados a 7 dias e proíbe uso com IA (https://www.strava.com/legal/api_policy), e criar a conexão exige assinatura paga.
 
-Hoje o app recebe dados do Atalhos do iPhone e do arquivo do app Saúde (`app/saude.js`). Falta a Garmin.
+Em 28/12/2026 o usuário decidiu testar primeiro o app como está e ver os dados do Garmin Connect depois. Não insistir: ele retoma quando quiser.
 
-- [ ] **Arquivo da Garmin.** Ler `.fit`, `.tcx` e `.gpx` de uma atividade e o `.csv` da lista de atividades. É o caminho que funciona em qualquer celular, sem chave. Começar por aqui.
-- [ ] **Acesso pessoal à API da Garmin.** A Garmin oferece uma chave para a pessoa ler os próprios dados (atividades em JSON e FIT, saúde em JSON, só leitura): https://developer.garmin.com/gc-developer-program/overview. A página não informa custo, limite de uso, validade nem se aceita chamada direto do navegador.
-  - Se o navegador for bloqueado: testar um atalho do iPhone que busca os dados e copia, ou um servidor pequeno. A chave nunca vai para o repositório nem para a cópia de segurança.
+Onde parou:
+- [x] Chave criada e atalho curto testado, com 4 ações: Texto com a chave, chamada do acesso, busca das atividades (`start=0&limit=20`, sem data) e copiar. O app leu a resposta de verdade.
+- [ ] Sono, variação do coração e repouso. No mesmo atalho: apagar a ação de copiar; criar as datas Hoje e De (30 dias antes) no formato `yyyy-MM-dd`; levar a busca das atividades para o fim e duplicar 3 vezes, trocando só o endereço; juntar as quatro respostas em um Texto, sem o acesso; copiar. Endereços em "Como a Garmin funciona".
+- [ ] Ver o que o relógio manda de sono e coração, quanto demora para um treino aparecer e até onde vai o histórico.
+- [ ] Tela Garmin do app: ensinar em duas partes, primeiro só as atividades, e tirar o aviso de que o caminho nunca foi testado com chave real.
+
+Hoje o app recebe dados do Atalhos do iPhone, do arquivo do app Saúde (`app/saude.js`) e das atividades da Garmin coladas (`app/garmin.js`).
+
+- [ ] **Arquivo da Garmin.** Ler `.fit`, `.tcx` e `.gpx` de uma atividade e o `.csv` da lista de atividades. É o caminho que funciona em qualquer celular, sem chave.
+- [x] **Acesso pessoal à API da Garmin.** Escolhido e funcionando pelo atalho, sem servidor. A chave nunca vai para o repositório nem para a cópia de segurança.
 - [ ] **Garmin pelo app Saúde.** O Garmin Connect pode enviar dados ao Saúde, então o atalho atual talvez já sirva. Há relatos de envio sem batimentos. Testar com uma corrida real: a distância pode vir em uma amostra só.
 - [ ] **Tela única "Trazer treinos"** no lugar de "Trazer do iPhone", com as origens Garmin, Apple e arquivo, e textos que não falem só de iPhone.
 - [ ] **Duplicados entre origens.** Hoje vale uma corrida por dia, a mais longa. Comparar por horário de início e permitir duas no mesmo dia.
