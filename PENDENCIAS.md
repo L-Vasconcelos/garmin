@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-9` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
+Estado em 28/12/2026: versão `raia-10` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -17,6 +17,11 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
 - [x] Séries por semana com os dois: bíceps 15, tríceps 13,5, ombro 12, ombro de trás 7,5, abdômen 12, costas 12. Peito e toda a perna ficam iguais.
 - [x] Publicado em 28/12/2026 com o sim do usuário.
 - [x] D e E apareceram no iPhone dele em 28/12/2026. Sugestão dada: começar na semana 2, em 11/01.
+- [x] `raia-10`, publicada em 28/12/2026 com o sim do usuário: o texto livre entende "mais dois dias de musculação" e "treinar 5 dias". Ele tinha pedido assim e recebeu "Não entendi esse pedido".
+  - Só passa o que é claramente musculação; na dúvida, o app diz que não entendeu. Os dias a mais caem em dia útil quando dá (dois a mais: quarta e sexta).
+  - Corrigido junto: "mais musculação na quarta e na sexta" trocava os dias em vez de somar, e "dois dias de ombro" era lido como dor no ombro.
+- [ ] Ele testar no iPhone o pedido "mais dois dias de musculação".
+- Início do bloco 1 em 04/01/2027 confirmado de novo pelo usuário em 28/12/2026.
 
 Como ficou:
 - [x] Abas Hoje, Semana, Comida e Evolução, mais Musculação, Corrida, Estudos e Garmin. A barra com anilhas mostra a semana.

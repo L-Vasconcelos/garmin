@@ -168,7 +168,7 @@ async function pedir(txt) {
   if (/montar (um |outro |meu |o )?treino|(treino|ficha) nov|outr[oa] (treino|ficha)|nov[oa] (treino|ficha)|mudar o formato|questionario/.test(txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return ABRE.montar();
   if (!temChave()) {
     const ops = entender(txt, C); if (ops.length) return tentar(ops);
-    return folha(`<h2>Não entendi esse pedido</h2><p>Sem a IA, entendo frases curtas como estas:</p><ul class="simples"><li>troca o supino reto por supino na máquina</li><li>estou com dor no joelho</li><li>só tenho 30 minutos</li><li>passar a corrida longa para domingo</li><li>corri 5 km em 26:30</li><li>não gosto de atum</li></ul><button class="bt" data-a="fechar">Tentar de novo</button><button class="bt vaz" data-a="aj" data-v="assistente">Ligar a IA</button>`);
+    return folha(`<h2>Não entendi esse pedido</h2><p>Sem a IA, entendo frases curtas como estas:</p><ul class="simples"><li>mais dois dias de musculação</li><li>troca o supino reto por supino na máquina</li><li>estou com dor no joelho</li><li>só tenho 30 minutos</li><li>passar a corrida longa para domingo</li><li>corri 5 km em 26:30</li><li>não gosto de atum</li></ul><button class="bt" data-a="fechar">Tentar de novo</button><button class="bt vaz" data-a="aj" data-v="assistente">Ligar a IA</button>`);
   }
   esperando = true; folha('<h2>Pensando no seu pedido</h2><p role="status">Costuma levar alguns segundos.</p>');
   try {
