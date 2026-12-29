@@ -51,7 +51,7 @@ export function contexto(c, extra = {}) {
     ...Object.keys(X.TREINOS).map(t => `Musculação ${t} (${X.TREINOS[t].dia}, ${X.TREINOS[t].min} min): ${X.TREINOS[t].tri.map((x, i) => `bloco ${i+1} [${x.ex.map(e => `${e} ${X.EX[e].r.join('-')}`).join(', ')}], ${P.voltas(x, 3)} séries, ${x.desc}s`).join(' | ')}`),
     `Dias (0 domingo a 6 sábado; l leve, q forte, x coringa opcional, g longa): ${JSON.stringify(c.dias)}`,
     `Séries por músculo na semana: ${Object.entries(P.series(X, c)).map(([k, v]) => `${k} ${v}`).join(', ')}`,
-    `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}`,
+    `Poupar: ${c.poupar.join(', ') || 'nada'}. Equipamento: ${c.equip}. Foco: ${c.foco || 'nenhum'}. Tempo por treino: ${c.tempo || 'padrão'}. Peso das séries: ${c.carga ? 'a pessoa anota' : 'a pessoa não anota'}`,
     `Bloco de ${X.SEMANAS.length} semanas começando em ${c.inicio}, com teste de 5 km na última. ${P.semTempos(c) ? 'Tempos de 5 e 10 km: a pessoa ainda não informou, e os ritmos são de exemplo' : `Tempos atuais em segundos: ${JSON.stringify(c.marca)}`}. Volume: ${c.volume}%`,
     `Ritmos em s/km: ${Object.entries(X.RITMOS).map(([k, r]) => `${k} ${r.f.join('-')}`).join(', ')}. Km por semana, sem a coringa: ${X.SEMANAS.map(P.kmSemana).join(', ')}`,
     P.semConta(c.perfil) ? `Dieta: sem conta de calorias nem gramas para esta pessoa. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}` : `Dieta: ${c.plano}, perfil ${c.perfil ? 'preenchido' : 'não preenchido, metas de exemplo'}, ${ajuste(c.kcal)}${c.prot ? ', proteína escolhida à mão' : ''}. Refeições: ${c.refs}. Não come: ${c.fora.join(', ') || 'sem restrição'}`,

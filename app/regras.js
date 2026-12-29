@@ -94,13 +94,14 @@ export function pedeDescanso(log, p, n, sep = {}) {
   for (let l = so ? p.l : 0; l <= p.l; l++) { const f = log.filter(x => x.t === p.t && x.l === l); if (f.length === p.v+1 && f.at(-1).reps > 0) return true; }
   return false;
 }
-export const ultimaVez = (treinos, ex) => {
-  for (let i = treinos.length-1; i >= 0; i--) { const s = treinos[i].log.filter(x => x.ex === ex && x.reps > 0); if (s.length) return { d:treinos[i].d, s }; }
+// comPeso: a última vez em que a carga do exercício foi anotada, mesmo com treinos sem ela depois.
+export const ultimaVez = (treinos, ex, comPeso) => {
+  for (let i = treinos.length-1; i >= 0; i--) { const s = treinos[i].log.filter(x => x.ex === ex && x.reps > 0); if (s.length && (!comPeso || s.some(x => x.kg))) return { d:treinos[i].d, s }; }
   return null;
 };
-// Progressão dupla: bateu o topo da faixa em todas as séries, sobe a carga.
-export function sugestao(treinos, ex) {
-  const e = EX[ex] || { r:[8,12], p:0 }, u = ultimaVez(treinos, ex);
+// Progressão dupla: bateu o topo da faixa em todas as séries, sobe a carga. Quem não anota o peso recebe só as repetições.
+export function sugestao(treinos, ex, anota = true) {
+  const e = EX[ex] || { r:[8,12], p:0 }, v = (anota && ultimaVez(treinos, ex, true)) || ultimaVez(treinos, ex), u = v && !anota ? { ...v, s:v.s.map(x => ({ ...x, kg:null })) } : v;
   if (!u) return { kg:null, reps:e.r[0], sobe:false, u:null };
   const kg = Math.max(...u.s.map(x => x.kg || 0));
   const sobe = u.s.length >= 2 && u.s.every(x => x.reps >= e.r[1] && (x.kg || 0) === kg);
@@ -132,9 +133,11 @@ export function pesoMudou(pesos, perfil, hoje) {
 export const mediaMovel = (pesos, n = 7) => pesos.map(p => { const j = pesos.filter(q => { const k = diff(q.d, p.d); return k >= 0 && k < n; }); return { d:p.d, kg:j.reduce((s,q) => s+q.kg, 0)/j.length }; });
 
 // Carga parada: nas últimas 3 semanas, a maioria dos exercícios não passou da melhor marca das 3 semanas anteriores.
-// A marca junta carga e repetições (fórmula de Epley); sem carga, valem as repetições. Só conta exercício feito nas duas janelas.
+// A marca junta carga e repetições (fórmula de Epley); em exercício sem peso, valem as repetições. Série de peso sem a carga anotada
+// não diz se ela parou. Só conta exercício feito nas duas janelas.
+const marca = x => x.kg ? x.kg*(1 + x.reps/30) : ['kg','hal'].includes(EX[x.ex]?.u) ? 0 : x.reps;
 export function estagnou(treinos, exs, hoje) {
-  const ini = somaDias(hoje, -21), antes = somaDias(hoje, -42), melhor = (e, a, b) => Math.max(0, ...treinos.filter(t => t.d >= a && t.d < b).flatMap(t => t.log.filter(x => x.ex === e && x.reps > 0).map(x => x.kg ? x.kg*(1 + x.reps/30) : x.reps)));
+  const ini = somaDias(hoje, -21), antes = somaDias(hoje, -42), melhor = (e, a, b) => Math.max(0, ...treinos.filter(t => t.d >= a && t.d < b).flatMap(t => t.log.filter(x => x.ex === e && x.reps > 0).map(marca)));
   const l = [...new Set(exs)].map(e => [melhor(e, antes, ini), melhor(e, ini, somaDias(hoje, 1))]).filter(([a, b]) => a && b), parados = l.filter(([a, b]) => b <= a*1.005).length;
   return l.length >= 4 && parados >= l.length*.6;
 }

@@ -66,7 +66,7 @@ function registrar(pulou, semCarga) {
   const kg = $('#ikg') ? R.lerNum($('#ikg').value) : null, reps = Math.round(R.lerNum($('#irep')?.value ?? '') ?? 0);
   if (!pulou && (reps < 1 || reps > 600)) return avisar('Coloque quantas repetições você fez, ou toque em Pular.');
   if (!pulou && kg !== null && (kg < 0 || kg > 1000)) return avisar('Confira a carga.');
-  // Sem carga, a série não entra na Evolução. Pergunta uma vez por exercício em cada treino.
+  // Só quem escolheu anotar o peso tem o campo. Sem carga, a série não entra na Evolução: pergunta uma vez por exercício em cada treino.
   if (!pulou && !semCarga && $('#ikg') && !kg && !z.log.some(x => x.ex === ex && x.reps && !x.kg)) { trocou = performance.now(); return folha(`<h2>Salvar sem carga?</h2><p>Sem a carga, esta série de ${EX[ex].n.toLowerCase()} não conta na Evolução nem ajuda a sugerir o peso do próximo treino.</p><button class="bt" data-a="porcarga">Colocar a carga</button><button class="bt vaz" data-a="semcarga" data-v="${z.log.length}">Salvar sem carga</button>`); }
   z.log.push({ t:p.t, l:p.l, ex, kg:pulou ? null : kg, reps:pulou ? 0 : reps }); z.kg = z.reps = null; acordar(z);
   const n = vez(z);
@@ -78,10 +78,11 @@ function terminar() {
   const S = M.S, z = S.sessao, log = z.log.filter(x => x.reps > 0); apagar();
   if (!log.length) { S.sessao = null; salvar(); return ir('treino'); }
   const maior = l => Math.max(0, ...l.map(x => x.kg || 0));
-  const sobe = [...new Set(log.map(x => x.ex))].filter(e => { const u = R.ultimaVez(S.treinos, e); return u && maior(log.filter(x => x.ex===e)) > maior(u.s); });
+  // Só fala de carga para quem anota, e "subiu" compara com a última vez em que ela foi anotada.
+  const sobe = !C.carga ? [] : [...new Set(log.map(x => x.ex))].filter(e => { const u = R.ultimaVez(S.treinos, e, true); return u && maior(log.filter(x => x.ex===e)) > maior(u.s); });
   const x = { id:z.ini, d:R.iso(new Date(z.ini)), t:z.t, ini:z.ini, fim:parado(z) ? ultima(z) : Date.now(), log };
   S.treinos.push(x); S.sessao = null; ui.dia = hoje(); const ok = salvar(); ir('hoje');
-  const ton = log.reduce((s, y) => s+(y.kg||0)*y.reps*(EX[y.ex].u==='hal' ? 2 : 1), 0);
+  const ton = !C.carga ? 0 : log.reduce((s, y) => s+(y.kg||0)*y.reps*(EX[y.ex].u==='hal' ? 2 : 1), 0);
   folha(`<h2>${nomeTreino(x.t)} feita</h2>${ok ? '' : '<p class="erro" role="alert">Não foi salvo: ao fechar o app, este treino se perde. Libere espaço no iPhone antes de fechar.</p>'}<p>Duração: ${Math.max(1, Math.round((x.fim-x.ini)/6e4))} min. Séries: ${log.length}${ton ? `. Carga total: ${R.num(ton,0)} kg` : ''}.</p>${sobe.length ? `<p><strong>Subiu carga em:</strong> ${sobe.map(e => EX[e].n.toLowerCase()).join(', ')}.</p>` : ''}<button class="bt" data-a="fechar">Fechar</button>`);
 }
 
@@ -135,7 +136,7 @@ const acoes = {
   plano:v => { try { if (v !== C.plano) ajustar(propor(C, [{ op:'dieta', p:{ plano:v } }], hoje()).c, `Dieta ${v}`); desenhar(); } catch (e) { if (!(e instanceof Recusa)) throw e; avisar(e.message); } },
   opcoes:v => folha(`<h2>${REF[v]}</h2><div>${CARDAPIO[v].map(o => { const p = R.refeicao(v, o.id, perfil(ui.dia)); return `<button class="op" data-a="escolher" data-v="${v}:${o.id}"><b>${o.n}</b><small>${SEMCONTA ? '' : `${R.num(p.kcal,0)} kcal, ${R.num(p.p,0)} g de proteína. `}${p.itens.slice(0,3).map(x => x.n).join(', ')}</small></button>`; }).join('')}</div>`),
   escolher:v => { const [r, o] = v.split(':'); doDia(ui.dia).opc[r] = o; M.S.opc[r] = o; salvar(); fechar(); desenhar(); },
-  ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${faixaTxt(E)} ${E.u==='s' ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}.</strong> ${E.p ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : ''}</p>${M.S.sessao && ui.aba === 'sessao' ? '' : `<div class="dupla">${onde(v) ? `<button class="bt" data-a="trocarplano" data-v="${onde(v)}:${v}">Trocar no plano</button>` : ''}<button class="bt vaz" data-a="faixa" data-v="${v}">Mudar repetições</button></div>`}<a class="lk" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
+  ver:v => { const E = EX[v]; folha(`<h2>${E.n}</h2><p>${E.d}</p><p><strong>${faixaTxt(E)} ${E.u==='s' ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}.</strong> ${!E.p ? '' : C.carga ? `Fechou todas as séries em ${E.r[1]}? Suba ${R.num(E.p)} kg${E.u==='hal' ? ' em cada halter' : ''} na próxima.` : `Quando ${E.r[1]} ficar fácil em todas as séries, pegue um pouco mais de peso.`}</p>${M.S.sessao && ui.aba === 'sessao' ? '' : `<div class="dupla">${onde(v) ? `<button class="bt" data-a="trocarplano" data-v="${onde(v)}:${v}">Trocar no plano</button>` : ''}<button class="bt vaz" data-a="faixa" data-v="${v}">Mudar repetições</button></div>`}<a class="lk" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent('como fazer '+E.n+' execução correta')}">Ver vídeos no YouTube</a>`); },
   comecar:v => comecar(v),
   pouco:v => folha(`<h2>Quanto tempo você tem?</h2><p>Encurto só o treino de hoje: primeiro o descanso, depois as séries do fim. O exercício mais importante fica.</p><div class="dupla">${[20,25,30,35].map(m => `<button class="bt vaz" data-a="comecarcurto" data-v="${v}:${m}">${m} minutos</button>`).join('')}</div>`),
   comecarcurto:v => { const [t, m] = v.split(':'); if (M.S.sessao) return fechar(), avisar('Termine ou descarte o treino aberto antes.'); comecar(t, +m); },
@@ -168,7 +169,7 @@ const acoes = {
   trocarcorrida:() => { if (pendente) gravarCorrida(pendente); },
   apagarcorrida:v => { const c = corridaFeita(v); if (c) folha(`<h2>Apagar esta corrida?</h2><p>${dataCurta(v)}: ${R.num(c.km,2)} km em ${R.tempo(c.seg)}. Não dá para desfazer.</p><button class="bt" data-a="apagarcorridaja" data-v="${v}">Apagar corrida</button><button class="bt vaz" data-a="fechar">Manter</button>`); },
   apagarcorridaja:v => { M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
-  apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As cargas registradas nele também somem.</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
+  apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As séries registradas nele também somem.</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
   apagartreinoja:v => { M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
   exportar:() => exportar(), salvarestragada:() => { const t = estragada(); if (t) exportar(t); },
   apagarestragada:() => folha('<h2>Apagar os registros com defeito?</h2><p>Eles não abrem no app, mas podem ter dados seus. Não dá para desfazer.</p><button class="bt" data-a="apagarestragadaja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>'),

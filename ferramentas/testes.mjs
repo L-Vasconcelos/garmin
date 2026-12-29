@@ -429,6 +429,7 @@ test('assistente: peso, altura, idade e o que se calcula com eles não vão para
   assert.deepEqual(['1.850, 2.050, 2.190 kcal', 'Use de 110 a 220 g de proteína.', 'mais 100 kcal e 150 g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso'].map(semMetas), ['[oculto] kcal', 'Use de [oculto] g de proteína.', 'mais [oculto] kcal e [oculto] g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso']);
   assert.match(contexto(base(), { hoje:HOJE }), /a pessoa ainda não informou, e os ritmos são de exemplo\. Volume/); assert.match(contexto({ ...base(), marca:{ 5:1500 } }, { hoje:HOJE }), /Tempos atuais em segundos: \{"5":1500\}\. Volume/);
   assert.match(contexto(comPf(gente[0]).c, { hoje:HOJE }), /Dieta: ideal, perfil preenchido, sem ajuste de calorias\. Refeições: 4/);
+  assert.match(contexto(base(), { hoje:HOJE }), /Peso das séries: a pessoa não anota\n/); assert.match(contexto({ ...base(), carga:true }, { hoje:HOJE }), /Peso das séries: a pessoa anota\n/);
 });
 // As telas não rodam aqui, porque dependem do navegador. Este teste pega erro de escrita e nome importado que não existe.
 test('arquivos das telas: sem erro de escrita e com tudo o que importam', () => {
@@ -521,6 +522,27 @@ test('aviso de troca: carga parada na maioria dos exercícios', () => {
   assert.equal(R.estagnou(parado, exs, '2026-12-21'), true); assert.equal(R.estagnou(subiu, exs, '2026-12-21'), false);
   assert.equal(R.estagnou(parado.slice(0, 6), exs, '2026-12-21'), false, 'poucos exercícios não decidem');
   assert.equal(R.estagnou([...subiu.slice(0, 4), ...parado.slice(4)], exs, '2026-12-21'), true, '3 de 5 parados já conta');
+});
+
+test('peso dos exercícios: anotar é opção, começa desligado e não apaga o que já foi anotado', () => {
+  const liga = faz(op('anotar_carga', { anotar:true })), on = liga.c; assert.equal(base().carga, false); assert.equal(on.carga, true); assert.equal(N.arrumar({ carga:'sim' }).carga, false);
+  assert.deepEqual(liga.mudou, [{ onde:'Anotar o peso dos exercícios', de:'desligado', para:'ligado' }]); assert.deepEqual(faz(op('anotar_carga', { anotar:false })).mudou, []);
+  assert.equal(faz(op('original', { parte:'tudo' }), on).c.carga, true, 'voltar ao plano original não mexe nessa escolha');
+  // Sem anotar: nem carga da última vez, nem ordem de subir. As repetições continuam, e o registro não muda.
+  const t = [{ d:'2026-12-21', log:[12,12,12].map(reps => ({ ex:'supinc', kg:20, reps })) }], g = R.sugestao(t, 'supinc', false);
+  assert.deepEqual([g.kg, g.sobe, g.reps, g.u.s.map(x => x.kg)], [null, false, 12, [null,null,null]]); assert.ok(t[0].log.every(x => x.kg === 20)); assert.equal(R.sugestao([], 'supinc', false).reps, 8);
+  // Voltou a anotar depois de treinos sem peso: vale a última carga anotada, e não o campo vazio.
+  const v = [...t, { d:'2026-12-28', log:[10,10].map(reps => ({ ex:'supinc', kg:null, reps })) }]; assert.deepEqual([R.sugestao(v, 'supinc').kg, R.sugestao(v, 'supinc').sobe, R.sugestao(v, 'supinc', false).reps], [22, true, 10]);
+  assert.equal(R.ultimaVez(v, 'supinc').d, '2026-12-28'); assert.equal(R.ultimaVez(v, 'supinc', true).d, '2026-12-21'); assert.equal(R.ultimaVez(v.slice(1), 'supinc', true), null); assert.equal(R.sugestao(v.slice(1), 'supinc').reps, 10);
+  // A prévia só fala em quilos para quem anota, ou quando é o salto que muda.
+  const f = (c, p) => faz(op('repeticoes', { exercicio:'agacho', de:6, ate:8, ...p }), c).mudou.map(x => x.para).join(); assert.equal(f(base()), '6 a 8 repetições'); assert.match(f(on), /^6 a 8 repetições, sobe de [\d,]+ em [\d,]+ kg$/); assert.match(f(base(), { salto_kg:10 }), /sobe de 10 em 10 kg/);
+});
+test('aviso de troca: série de peso sem a carga anotada não conta como carga parada', () => {
+  // Bloco inteiro com todas as séries no topo da faixa, como na agenda. Sem peso, só sobram os exercícios de peso do corpo.
+  const bloco = kg => [...Array(42).keys()].map(i => R.somaDias(I, i)).flatMap(d => { const t = R.agenda(d, I).treino; return t ? [{ d, t, log:TREINOS[t].tri.flatMap(x => x.ex).map(ex => ({ ex, reps:EX[ex].r[1], kg:EX[ex].p ? kg(d) : null })) }] : []; });
+  const exs = Object.values(TREINOS).flatMap(w => w.tri.flatMap(x => x.ex)), dePeso = exs.filter(e => EX[e].p), ver = (l, e) => [22,29,36,41].map(i => R.estagnou(l, e, R.somaDias(I, i)));
+  assert.deepEqual(ver(bloco(() => 30), dePeso), [true,true,true,true], 'com a carga anotada e parada, avisa'); assert.deepEqual(ver(bloco(() => null), dePeso), [false,false,false,false]);
+  assert.deepEqual(ver(bloco(d => d < '2027-01-11' ? 30 : null), dePeso), [false,false,false,false], 'parar de anotar não é parar de evoluir');
 });
 
 // ---------- dados de versões antigas ----------

@@ -84,6 +84,7 @@ export const OPS = {
     if (!(de >= 1 && ate >= de)) nao('A faixa precisa ir do menor para o maior número.'); if (E.u !== 's' && (de < 3 || ate > 30)) nao('Use de 3 a 30 repetições. Fora disso a progressão deste plano não funciona.'); if (E.u === 's' && ate > 180) nao('Use até 180 segundos.');
     c.faixa[exercicio] = { r:[de, ate], p:salto_kg === undefined || salto_kg === null || salto_kg === '' ? E.p : +salto_kg };
   } },
+  anotar_carga: { d:'Liga ou desliga a anotação do peso de cada série na musculação. Desligada, o treino pede só as repetições e não sugere carga. Não tem a ver com o peso do corpo.', p:{ anotar:'verdadeiro para anotar, falso para não anotar' }, f(c, { anotar }) { c.carga = !!anotar; } },
   descanso: { d:'Segundos de descanso de um bloco do treino (par de exercícios ou exercício sozinho), contando de 1.', p:{ treino:LETRAS, bloco:'número do bloco', segundos:'número' }, f(c, { treino, bloco, segundos }) { if (!P.montar(c).TREINOS[treino]?.tri[bloco-1]) nao('Esse bloco não existe no treino.'); if (!(segundos >= 20 && segundos <= 240)) nao('O descanso vai de 20 a 240 segundos.'); c.desc[`${treino}-${bloco-1}`] = Math.round(segundos); } },
   novo_exercicio: { d:'Cadastra um exercício que não existe no app. Se vierem "treino" e "sai", já entra no lugar.', p:{ nome:'texto', musculo:Object.keys(MUSCULOS), equipamento:['barra','maq','polia','hal','corpo'], unidade:['kg','hal','corpo','s'], de:'número', ate:'número', composto:'?verdadeiro se mexe várias articulações', forca:[['joelho','ombro','lombar','punho'],'?'], treino:'?letra do treino', sai:'?id' }, f(c, x) {
     const n = limpo(x.nome); if (n.length < 3) nao('Dê um nome ao exercício.'); if (!MUSCULOS[x.musculo]) nao('Diga qual músculo ele trabalha.');
@@ -190,6 +191,7 @@ export function comparar(a, b) {
   // Restrições ficam salvas mesmo quando nada do plano de hoje precisa mudar: elas valem para as próximas trocas.
   const partes = c => juntar(c.poupar.map(k => PARTE_CORPO[k].toLowerCase())) || 'nada', fora = (c, X) => juntar(c.fora.map(k => (X.ALIMENTOS[k] || B.ALIMENTOS[k])?.n.toLowerCase()).filter(Boolean)) || 'nada';
   add('Partes a poupar', partes(a), partes(b)); add('O que você não come', fora(a, A), fora(b, B)); add('Equipamento', EQUIP[a.equip], EQUIP[b.equip]); add('Músculo em foco', a.foco ? FOCOS[a.foco][0] : 'nenhum', b.foco ? FOCOS[b.foco][0] : 'nenhum');
+  const anota = c => c.carga ? 'ligado' : 'desligado'; add('Anotar o peso dos exercícios', anota(a), anota(b));
   // Treino novo: um resumo por treino. Mesmo treino: cada exercício, série e descanso que mudou.
   if (JSON.stringify(a.prog?.T) !== JSON.stringify(b.prog?.T)) {
     add('Formato', formato(a), formato(b));
@@ -205,10 +207,11 @@ export function comparar(a, b) {
     }
     add(`Duração da musculação ${t}`, `${x.min} min`, `${y.min} min`);
   }
-  const f = E => `${faixaTxt(E)}${E.u === 's' ? ' s' : ' repetições'}${E.p ? `, sobe de ${num(E.p)} em ${num(E.p)} kg` : ''}`;
+  // Quem não anota o peso só vê o salto de carga quando é ele que muda.
+  const f = (E, salto) => `${faixaTxt(E)}${E.u === 's' ? ' s' : ' repetições'}${E.p && salto ? `, sobe de ${num(E.p)} em ${num(E.p)} kg` : ''}`, salto = k => b.carga || A.EX[k].p !== B.EX[k].p;
   // Faixa de repetições: só interessa a dos exercícios que estão em algum dos dois planos ou que a pessoa mudou.
   const noPlano = new Set([A, B].flatMap(X => Object.values(X.TREINOS).flatMap(w => w.tri.flatMap(x => x.ex)))), minha = k => JSON.stringify(a.faixa[k]) !== JSON.stringify(b.faixa[k]);
-  for (const k in B.EX) A.EX[k] ? (noPlano.has(k) || minha(k)) && add(A.EX[k].n, f(A.EX[k]), f(B.EX[k])) : add('Exercício novo', 'não existia', B.EX[k].n);
+  for (const k in B.EX) A.EX[k] ? (noPlano.has(k) || minha(k)) && add(A.EX[k].n, f(A.EX[k], salto(k)), f(B.EX[k], salto(k))) : add('Exercício novo', 'não existia', B.EX[k].n);
   for (const d of [1,2,3,4,5,6,0]) add(DIAS[d], semanaTexto(a, d), semanaTexto(b, d));
   add('Início do bloco', dataBR(a.inicio), dataBR(b.inicio));
   // O tempo aparece mesmo quando os ritmos dão iguais; sem isso, a prévia diria que nada mudou e ele não seria salvo.

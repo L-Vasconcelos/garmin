@@ -9,6 +9,7 @@ export const PADRAO = {
   inicio:null, marca:{ 5:1800, 10:3781 }, volume:100, // marca: tempos de exemplo, em segundos. O 3781, quebrado, não coincide com o de ninguém
   dias:{ A:1, B:2, C:4, D:null, E:null, F:null, l:1, q:3, x:5, g:6 },
   prog:null, tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
+  carga:false, // anotar o peso de cada série; desligado, o treino pede só as repetições
   perfil:null, plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
   horas:{ cafe:420, almoco:780, lanche:990, jantar:1200, treino:720, corrida:1140, longao:480 },
 };
@@ -255,7 +256,7 @@ export function arrumar(x = {}) {
   for (const k in c.dias) if (x.dias && k in x.dias) c.dias[k] = dow(x.dias[k], c.dias[k]);
   if (c.dias.g === null) c.dias.g = PADRAO.dias.g;
   c.tempo = x.tempo ? num(x.tempo, 15, 75, null) : null;
-  c.foco = FOCOS[x.foco] ? x.foco : null; c.poupar = Object.keys(PARTE_CORPO).filter(k => x.poupar?.includes?.(k)); if (EQUIP[x.equip]) c.equip = x.equip;
+  c.foco = FOCOS[x.foco] ? x.foco : null; c.poupar = Object.keys(PARTE_CORPO).filter(k => x.poupar?.includes?.(k)); if (EQUIP[x.equip]) c.equip = x.equip; c.carga = x.carga === true;
   for (const [k, e] of Object.entries(o(x.ex, {}))) if (/^m\d+$/.test(k) && MUSCULOS[e.m] && limpo(e.n)) {
     const a = num(e.r?.[0], 1, 120, 8);
     c.ex[k] = { n:limpo(e.n), r:[a, num(e.r?.[1], a, 180, a+4)], p:num(e.p, 0, 20, 2), u:['kg','hal','corpo','s'].includes(e.u) ? e.u : 'kg', d:limpo(e.d, 240) || 'Exercício que você cadastrou.', m:e.m, s:(e.s || []).filter?.(s => MUSCULOS[s] && s !== e.m) || [], q:APARELHO[e.q] ? e.q : 'maq', c:e.c ? 1 : 0, x:(e.x || []).filter?.(s => PARTE_CORPO[s]) || [], meu:1 };

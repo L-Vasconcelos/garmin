@@ -214,18 +214,18 @@ function textoTreino(t, d) {
     : perna < 3 && z?.tipo === 'q' ? ' A perna descansa para a corrida forte de amanhã.' : ` Use uma carga que ainda deixe ${T.rir} repetições sobrando.`;
   return base + fim;
 }
-// Hora de trocar de treino: o mesmo treino há 12 semanas ou a carga parada. O app nunca troca sozinho; "Agora não" cala o aviso por 2 semanas.
+// Hora de trocar de treino: o mesmo treino há 12 semanas ou, para quem anota o peso, a carga parada. O app nunca troca sozinho; "Agora não" cala o aviso por 2 semanas.
 export function horaDeTrocar() {
   const S = M.S, h = hoje(), desde = C.prog?.d || C.inicio; if (!desde || (S.adiado && R.diff(S.adiado, h) < 14)) return null;
   const sem = Math.floor(R.diff(desde, h)/7), exs = Object.values(TREINOS).flatMap(w => w.tri.flatMap(x => x.ex));
-  const motivo = sem >= 12 ? `Você está no mesmo treino há ${sem} semanas.` : R.estagnou(S.treinos, exs, h) ? 'Nas últimas 3 semanas a carga parou de subir na maioria dos exercícios.' : null;
+  const motivo = sem >= 12 ? `Você está no mesmo treino há ${sem} semanas.` : C.carga && R.estagnou(S.treinos, exs, h) ? 'Nas últimas 3 semanas a carga parou de subir na maioria dos exercícios.' : null;
   return motivo && `${motivo} Um treino novo dá outro estímulo ao corpo.`;
 }
 const avisoTroca = () => { const t = horaDeTrocar(); return t ? `<div class="m"><div class="nota"><p><strong>Hora de pensar em outro treino.</strong> ${t}</p><div class="linkis"><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button><button class="lk" data-a="adiar">Agora não</button></div></div></div>` : ''; };
 export function telaTreino() {
   const S = M.S, t = TREINOS[ui.treino] ? ui.treino : ordemTreino(), T = TREINOS[t], v = seriesHoje(), L = Object.keys(TREINOS); ui.mostrado = t;
   const lin = (x, e) => {
-    const E = EX[e], g = R.sugestao(S.treinos, e), u = g.u?.s.reduce((a, b) => (b.kg || 0) > (a.kg || 0) ? b : a);
+    const E = EX[e], g = R.sugestao(S.treinos, e, C.carga), u = g.u?.s.reduce((a, b) => (b.kg || 0) > (a.kg || 0) ? b : a);
     const nota = [E.uni && `Por ${E.uni}`, g.sobe && g.kg ? `Suba para ${R.num(g.kg)} ${unidade(E)}` : u?.kg ? `Última vez: ${R.num(u.kg)} ${unidade(E)}, ${u.reps} rep` : E.dica || (E.uni ? '' : 'Ver como fazer')].filter(Boolean).join('. ');
     return `<button class="ln" data-a="ver" data-v="${e}">${linha(E.n, nota)}<em>${voltas(x, v)} × ${faixaTxt(E)}${E.u === 's' ? ' s' : ''}</em></button>`;
   };
@@ -234,7 +234,7 @@ export function telaTreino() {
   <button class="bt claro" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? 'Continuar o treino aberto' : 'Começar treino'}</button>${S.sessao ? '' : `<button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button>`}</section>
   <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${C.dias[k] === null ? 'sem dia' : CURTO[C.dias[k]]}`, k === t]), 'vertreino')}</div>${nota(avisoMedico())}${avisoTroca()}
   ${T.tri.map(x => `<section class="m bl"><div class="cab"><h2>${esc(x.n)}</h2><span class="peq">descanso ${descanso(x.desc)}</span></div><div class="ls">${x.ex.map(e => lin(x, e)).join('')}</div></section>`).join('')}
-  <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Durante o treino, toque em Ocupado e faça um de cada vez. ' : ''}Carga e repetições você marca aqui; o relógio entra com tempo e batimentos. ${SILENCIO}</p>
+  <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Durante o treino, toque em Ocupado e faça um de cada vez. ' : ''}${C.carga ? 'Carga e repetições' : 'As repetições'} você marca aqui; o relógio entra com tempo e batimentos. ${SILENCIO}</p>
   <div class="linkis"><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div></div>`;
 }
 
@@ -247,8 +247,8 @@ function discos(T, z, p) {
 }
 // Carga e repetições sugeridas para a série da vez: a da série anterior, a de quem já pode subir ou a do último treino.
 function sugerir(z, p, l, e) {
-  const g = R.sugestao(M.S.treinos, e), ant = z.log.filter(x => x.t === p.t && x.l === l && x.reps && x.ex === e).at(-1); // carga do exercício trocado não vale para o novo
-  return { g, ant, kg:ant?.kg ?? (g.sobe ? g.kg : g.u?.s[p.v]?.kg ?? g.kg) ?? '', reps:ant?.reps ?? g.reps };
+  const g = R.sugestao(M.S.treinos, e, C.carga), ant = z.log.filter(x => x.t === p.t && x.l === l && x.reps && x.ex === e).at(-1); // carga do exercício trocado não vale para o novo
+  return { g, ant, kg:(C.carga ? ant?.kg ?? (g.sobe ? g.kg : g.u?.s[p.v]?.kg ?? g.kg) : null) ?? '', reps:ant?.reps ?? g.reps };
 }
 // O que vem depois da série da vez: o fim do treino, o descanso ou outro exercício do bloco (a posição dele).
 const depois = (z, T, p) => { const log = [...z.log, { t:p.t, l:p.l, reps:1 }], n = R.posicao(log, T.tri, z.voltas, z.sep); return n.fim ? 'fim do treino' : R.pedeDescanso(log, p, n, z.sep) ? 'descanso' : n.l; };
@@ -263,7 +263,7 @@ export function telaSessao() {
     if (l !== p.l) return `<div class="sr">${linha(E.n, hist || faixa)}</div>`;
     const { g, ant, ...s } = sugerir(z, p, l, e), kg = z.kg ?? s.kg, reps = z.reps ?? s.reps, pr = seg ? 5 : 1;
     return `<div class="sr vez"><h2>${E.n}</h2><p class="peq">${faixa}${g.u ? `. Última vez: ${g.u.s.map(x => x.kg ? `${R.num(x.kg)} × ${x.reps}` : x.reps).join(', ')}` : ''}</p>${g.sobe && g.kg && !ant ? '<p><strong>Você bateu o topo da faixa. Suba a carga.</strong></p>' : ''}
-    ${E.u==='kg' || E.u==='hal' ? `<div class="passo"><button data-a="kg" data-v="-${E.p}" aria-label="Menos ${R.num(E.p)} quilos">−</button><label><input id="ikg" inputmode="decimal" autocomplete="off" value="${kg==='' ? '' : R.num(kg,2)}" placeholder="0" aria-label="Carga em quilos"> ${unidade(E)}</label><button data-a="kg" data-v="${E.p}" aria-label="Mais ${R.num(E.p)} quilos">+</button></div>` : ''}
+    ${C.carga && (E.u==='kg' || E.u==='hal') ? `<div class="passo"><button data-a="kg" data-v="-${E.p}" aria-label="Menos ${R.num(E.p)} quilos">−</button><label><input id="ikg" inputmode="decimal" autocomplete="off" value="${kg==='' ? '' : R.num(kg,2)}" placeholder="0" aria-label="Carga em quilos"> ${unidade(E)}</label><button data-a="kg" data-v="${E.p}" aria-label="Mais ${R.num(E.p)} quilos">+</button></div>` : ''}
     <div class="passo"><button data-a="rep" data-v="-${pr}" aria-label="Menos ${pr}">−</button><label><input id="irep" inputmode="numeric" autocomplete="off" value="${reps}" aria-label="${seg ? 'Segundos' : 'Repetições'}"> ${seg ? 'seg' : 'rep'}</label><button data-a="rep" data-v="${pr}" aria-label="Mais ${pr}">+</button></div>
     <div class="linkis"><button class="lk" data-a="ver" data-v="${e}">Como fazer</button><button class="lk" data-a="trocar" data-v="${p.t}-${l}">Trocar</button><button class="lk" data-a="pular">Pular</button>${pares ? '<button class="lk" data-a="ocupado" aria-label="Aparelho ocupado">Ocupado</button>' : ''}</div></div>`;
   }).join('');
@@ -340,10 +340,10 @@ export function telaEvolucao() {
   // Primeiro os exercícios do plano de agora, na ordem do treino; depois os antigos, que continuam guardados.
   const cg = R.cargas(S.treinos, [...usados, ...todos], hoje()), topo = cg.slice(0, 6), caiu = cg.filter(x => x.b < x.a).length, e = todos.includes(ui.ex) ? ui.ex : null;
   const fo = R.folego(S.corridas, RITMOS.leve.f[0]*.97), testeEm = (() => { const w = ag(hoje()).semana.w, n = SEMANAS.length; return w > n ? '' : ` Próximo teste de 5 km: semana ${n}, a partir de ${dataCurta(R.somaDias(R.segunda(C.inicio), 7*(n-1)))}.`; })();
-  return `<div class="m bl"><h1>Evolução</h1><p>${SEMCONTA ? 'Força e fôlego mostram se o treino está funcionando.' : 'Perder gordura sem perder força. Cintura, força e fôlego dizem se está funcionando.'}</p></div>
+  return `<div class="m bl"><h1>Evolução</h1><p>${C.carga ? (SEMCONTA ? 'Força e fôlego mostram se o treino está funcionando.' : 'Perder gordura sem perder força. Cintura, força e fôlego dizem se está funcionando.') : SEMCONTA ? 'O fôlego mostra se o treino está funcionando.' : 'Perder gordura e correr melhor. Cintura e fôlego dizem se está funcionando.'}</p></div>
   <section class="m bl"><h2>Cintura</h2>${S.cinturas.length ? grafico('cin', S.cinturas.map(p => ({ d:p.d, y:p.cm })), v => R.num(v), 'cm') : '<p>Sem medida ainda. Meça na altura do umbigo, uma vez por semana: ela mostra a gordura indo embora mesmo quando o peso para.</p>'}<button class="lk" data-a="medir" data-v="cm">Medir cintura</button></section>
-  <section class="m bl"><h2>Força</h2>${topo.length ? `<p>${caiu > cg.length/2 ? 'A maioria das cargas caiu nas últimas 8 semanas. Confira o sono e a comida antes de forçar mais.' : caiu ? 'A maior parte das cargas subiu ou ficou igual: sinal de que o músculo está ficando.' : 'As cargas subiram ou ficaram iguais: sinal de que o músculo está ficando.'}</p><div class="ls">${topo.map(x => `<button class="ln" data-a="verex" data-v="${x.e}" aria-pressed="${x.e === e}"><span>${EX[x.e].n}${EX[x.e].u === 'hal' ? ', cada halter' : ''}</span><em><small>${R.num(x.a)} para</small> ${R.num(x.b)} kg</em></button>`).join('')}</div>` : '<p>Depois de dois treinos com o mesmo exercício, mostro aqui a carga do começo e a de agora.</p>'}
-  ${todos.length ? `<label class="campo">Ver um exercício<select data-c="ex"><option value="">Escolha</option>${todos.map(x => `<option value="${x}" ${x===e ? 'selected' : ''}>${EX[x].n}</option>`).join('')}</select></label>${e ? grafico('carga', S.treinos.map(x => ({ d:x.d, y:Math.max(0, ...x.log.filter(y => y.ex===e && y.reps).map(y => y.kg||0)) })).filter(x => x.y), v => R.num(v), unidade(EX[e])) : ''}` : ''}</section>
+  ${C.carga ? `<section class="m bl"><h2>Força</h2>${topo.length ? `<p>${caiu > cg.length/2 ? 'A maioria das cargas caiu nas últimas 8 semanas. Confira o sono e a comida antes de forçar mais.' : caiu ? 'A maior parte das cargas subiu ou ficou igual: sinal de que o músculo está ficando.' : 'As cargas subiram ou ficaram iguais: sinal de que o músculo está ficando.'}</p><div class="ls">${topo.map(x => `<button class="ln" data-a="verex" data-v="${x.e}" aria-pressed="${x.e === e}"><span>${EX[x.e].n}${EX[x.e].u === 'hal' ? ', cada halter' : ''}</span><em><small>${R.num(x.a)} para</small> ${R.num(x.b)} kg</em></button>`).join('')}</div>` : '<p>Depois de dois treinos com o mesmo exercício, mostro aqui a carga do começo e a de agora.</p>'}
+  ${todos.length ? `<label class="campo">Ver um exercício<select data-c="ex"><option value="">Escolha</option>${todos.map(x => `<option value="${x}" ${x===e ? 'selected' : ''}>${EX[x].n}</option>`).join('')}</select></label>${e ? grafico('carga', S.treinos.map(x => ({ d:x.d, y:Math.max(0, ...x.log.filter(y => y.ex===e && y.reps).map(y => y.kg||0)) })).filter(x => x.y), v => R.num(v), unidade(EX[e])) : ''}` : ''}</section>` : ''}
   <section class="m bl"><h2>Fôlego</h2>${fo ? `${grafico('fol', fo.pts, v => R.ritmo(v), 'por km')}<p class="peq">Ritmo das corridas leves, em uma conta aproximada, como se todas fossem a ${fo.bpm} batimentos. Descendo, você está mais rápido.${testeEm}</p>` : `<p>Com duas corridas leves que tenham batimentos, mostro se você corre mais rápido com o mesmo esforço.${testeEm}</p><button class="lk" data-a="garmin">Buscar na Garmin</button>`}</section>
   <section class="m bl"><h2>Peso</h2>${S.pesos.length ? grafico('peso', semanal(S.pesos), v => R.num(v), 'kg') : ''}<p class="peq">${S.pesos.length ? 'Média de cada semana. ' : ''}Pese-se 3 vezes por semana, em jejum, depois do banheiro.</p><button class="lk" data-a="medir" data-v="kg">Registrar peso</button>
   ${outro ? `<div class="nota"><strong>Sua média agora é ${R.num(outro)} kg.</strong> A dieta foi calculada para ${R.num(C.perfil.kg)} kg.<br><button class="lk" data-a="repesar" data-v="${outro}">Refazer a conta</button></div>` : ''}
