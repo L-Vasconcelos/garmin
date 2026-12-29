@@ -66,7 +66,7 @@ function emPares(lista) {
 // Quantos exercícios cabem num treino. Com 5 ou 6 dias, cada treino fica menor: o tempo vira teto e o volume se divide pela semana.
 const trincas = o => Math.max(2, Math.min(o.nivel === 'ini' || o.dias >= 5 ? 3 : 4, Math.floor((o.min - 5)/12.5)));
 const maxSeries = o => o.nivel === 'ini' ? 6 : o.dias >= 5 ? 7 : 9;
-const cabem = o => { const d = DESC.serie[o.obj]; return o.estilo === 'trinca' ? 3*trincas(o) + 2 : o.estilo === 'dupla' ? Math.min(maxSeries(o) + 1, Math.max(4, 2*Math.ceil((o.min - 5)*60/(3*(115 + DESC.dupla[o.obj][1]))))) : Math.min(maxSeries(o), Math.max(3, Math.floor((o.min - 5)*60/(3*(53 + (d[0] + d[1])/2)))) + 1); };
+const cabem = o => { const d = DESC.serie[o.obj]; return o.estilo === 'trinca' ? 3*trincas(o) + 2 : o.estilo === 'dupla' ? Math.min(maxSeries(o), Math.max(4, 2*Math.ceil((o.min - 5)*60/(3*(115 + DESC.dupla[o.obj][1]))))) : Math.min(maxSeries(o), Math.max(3, Math.floor((o.min - 5)*60/(3*(53 + (d[0] + d[1])/2)))) + 1); };
 
 // Escolhe os exercícios da semana em rodízio: a vaga mais importante de cada dia, depois a segunda de cada dia, e assim por diante.
 // Assim o limite de séries por músculo não deixa o último treino da semana sem nada.

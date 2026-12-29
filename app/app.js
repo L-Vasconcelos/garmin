@@ -4,7 +4,7 @@ import * as R from './regras.js';
 import { propor, Recusa } from './ajustes.js';
 import { telaAjustar, telaIphone, telaGarmin, telaPerfil, telaMontar, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
 import { validar } from './copia.js';
-import { M, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
+import { M, ilegivel, ESTRAGADA, estragada, recarregar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
   telaHoje, telaSemana, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao, telaEstudos } from './telas.js';
 
 const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:telaEvolucao, treino:telaTreino, corrida:telaCorrida, estudos:telaEstudos, garmin:telaGarmin, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil, montar:telaMontar };
@@ -54,12 +54,17 @@ function relogio() {
 }
 setInterval(relogio, 200);
 
+// Treino parado há mais de 6 horas: o tempo parado não conta, e o que vier depois é de hoje.
+// Treino aberto em versão antiga não tem a hora da última série: estima 2 minutos por série.
+const LONGE = 6*36e5, ultima = z => z.ult || z.ini + z.log.length*12e4, parado = z => Date.now() - ultima(z) > LONGE;
+const acordar = z => { if (parado(z)) { z.ini += Date.now() - ultima(z); z.desc = null; } z.ult = Date.now(); };
+const outroDia = () => parado(M.S.sessao) && M.S.sessao.log.some(x => x.reps);
 function registrar(pulou) {
   const z = M.S.sessao, T = daSessao(z), p = R.posicao(z.log.length, T.tri, z.voltas), ex = z.troca[`${p.t}-${p.l}`] || T.tri[p.t].ex[p.l];
   const kg = $('#ikg') ? R.lerNum($('#ikg').value) : null, reps = Math.round(R.lerNum($('#irep')?.value ?? '') ?? 0);
   if (!pulou && (reps < 1 || reps > 600)) return avisar('Coloque quantas repetições você fez, ou toque em Pular.');
   if (!pulou && kg !== null && (kg < 0 || kg > 1000)) return avisar('Confira a carga.');
-  z.log.push({ t:p.t, l:p.l, ex, kg:pulou ? null : kg, reps:pulou ? 0 : reps }); z.kg = z.reps = null;
+  z.log.push({ t:p.t, l:p.l, ex, kg:pulou ? null : kg, reps:pulou ? 0 : reps }); z.kg = z.reps = null; acordar(z);
   const n = R.posicao(z.log.length, T.tri, z.voltas);
   if (n.fim) return terminar();
   if (n.l === 0) { const s = T.tri[p.t].desc; z.desc = { fim:Date.now()+s*1000, tot:s }; }
@@ -70,7 +75,7 @@ function terminar() {
   if (!log.length) { S.sessao = null; salvar(); return ir('treino'); }
   const maior = l => Math.max(0, ...l.map(x => x.kg || 0));
   const sobe = [...new Set(log.map(x => x.ex))].filter(e => { const u = R.ultimaVez(S.treinos, e); return u && maior(log.filter(x => x.ex===e)) > maior(u.s); });
-  const x = { id:z.ini, d:R.iso(new Date(z.ini)), t:z.t, ini:z.ini, fim:Date.now(), log };
+  const x = { id:z.ini, d:R.iso(new Date(z.ini)), t:z.t, ini:z.ini, fim:parado(z) ? ultima(z) : Date.now(), log };
   S.treinos.push(x); S.sessao = null; ui.dia = hoje(); const ok = salvar(); ir('hoje');
   const ton = log.reduce((s, y) => s+(y.kg||0)*y.reps*(EX[y.ex].u==='hal' ? 2 : 1), 0);
   folha(`<h2>${nomeTreino(x.t)} feita</h2>${ok ? '' : '<p class="erro" role="alert">Não foi salvo: ao fechar o app, este treino se perde. Libere espaço no iPhone antes de fechar.</p>'}<p>Duração: ${Math.max(1, Math.round((x.fim-x.ini)/6e4))} min. Séries: ${log.length}${ton ? `. Carga total: ${R.num(ton,0)} kg` : ''}.</p>${sobe.length ? `<p><strong>Subiu carga em:</strong> ${sobe.map(e => EX[e].n.toLowerCase()).join(', ')}.</p>` : ''}<button class="bt" data-a="fechar">Fechar</button>`);
@@ -92,12 +97,12 @@ const guardar = (l, x) => { const i = l.findIndex(y => y.d === x.d); if (i >= 0)
 // ---------- cópia de segurança ----------
 let copia = null;
 const dia = s => /^\d{4}-\d\d-\d\d$/.test(s);
-async function exportar() {
-  const f = new File([JSON.stringify(M.S)], `treino-hibrido-${hoje()}.json`, { type:'application/json' });
+async function exportar(cru) {
+  const f = new File([cru || JSON.stringify(M.S)], `treino-hibrido-${cru ? 'original-' : ''}${hoje()}.json`, { type:'application/json' });
   try {
     if (navigator.canShare?.({ files:[f] }) && matchMedia('(pointer:coarse)').matches) await navigator.share({ files:[f] });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-    M.S.backup = hoje(); salvar(); desenhar();
+    if (cru) return; M.S.backup = hoje(); salvar(); desenhar();
   } catch (e) { if (e.name !== 'AbortError') avisar('Não consegui salvar a cópia. Tente de novo.'); }
 }
 
@@ -105,7 +110,7 @@ async function exportar() {
 const alternar = (g, v) => { const r = doDia(ui.dia); r[g][v] = !r[g][v]; if (g === 'ref' && r.ref[v]) r.opc[v] = prato(ui.dia, v).id; salvar(); desenhar(); };
 const passo = (id, campo, v) => { const i = $(id), x = Math.max(0, (R.lerNum(i.value) ?? 0) + +v); i.value = R.num(x, 2); M.S.sessao[campo] = x; salvar(); };
 const onde = e => ui.aba === 'treino' && TREINOS[ui.mostrado]?.tri.some(x => x.ex.includes(e)) ? ui.mostrado : null;
-const comecar = (v, tempo) => { ligarSom(); const s = seriesHoje(), t = structuredClone(TREINOS[v].tri); M.S.sessao = { t:v, ini:Date.now(), voltas:s, tri:tempo ? encaixar(t, tempo, s) : t, log:[], troca:{}, desc:null, kg:null, reps:null }; salvar(); fechar(); ir('sessao'); acesa(); };
+const comecar = (v, tempo) => { ligarSom(); const s = seriesHoje(), t = structuredClone(TREINOS[v].tri); M.S.sessao = { t:v, ini:Date.now(), voltas:s, tri:tempo ? encaixar(t, tempo, s).map((x, i) => ({ ...x, dv:Math.min(x.dv || 0, t[i].dv || 0) })) : t, log:[], troca:{}, desc:null, kg:null, reps:null }; salvar(); fechar(); ir('sessao'); acesa(); };
 const acoes = {
   ...acoesAjuste,
   fechar,
@@ -130,9 +135,11 @@ const acoes = {
   comecar:v => comecar(v),
   pouco:v => folha(`<h2>Quanto tempo você tem?</h2><p>Encurto só o treino de hoje: primeiro o descanso, depois as séries do fim. O exercício mais importante fica.</p><div class="dupla">${[20,25,30,35].map(m => `<button class="bt vaz" data-a="comecarcurto" data-v="${v}:${m}">${m} minutos</button>`).join('')}</div>`),
   comecarcurto:v => { const [t, m] = v.split(':'); if (M.S.sessao) return avisar('Termine ou descarte o treino aberto antes.'); comecar(t, +m); },
-  retomar:() => { ligarSom(); ir('sessao'); acesa(); },
-  feita:() => { ligarSom(); registrar(false); acesa(); },
-  pular:() => registrar(true),
+  retomar:() => { const z = M.S.sessao, n = z.log.filter(x => x.reps).length; if (!parado(z) || !n) return acoes.retomarja(); const d = dataCurta(R.iso(new Date(z.ini))); folha(`<h2>Treino aberto desde ${d}</h2><p>${nomeTreino(z.t)}, com ${n} ${n > 1 ? 'séries feitas' : 'série feita'}.</p><button class="bt" data-a="retomarja">Continuar hoje</button><button class="bt vaz" data-a="encerrar">Salvar como feito em ${d}</button><button class="lk" data-a="descartar">Descartar</button>`); },
+  retomarja:() => { ligarSom(); acordar(M.S.sessao); salvar(); fechar(); ir('sessao'); acesa(); },
+  // App reaberto na tela do treino em outro dia: pergunta antes de gravar a série de ontem como de hoje.
+  feita:() => { if (outroDia()) return acoes.retomar(); ligarSom(); registrar(false); acesa(); },
+  pular:() => outroDia() ? acoes.retomar() : registrar(true),
   desfazer:() => { const z = M.S.sessao, u = z.log.pop(); z.desc = null; if (u) { z.kg = u.kg; z.reps = u.reps || null; } salvar(); desenhar(true); },
   voltar:() => { M.S.sessao.desc = null; salvar(); desenhar(true); },
   mais:v => { const q = M.S.sessao.desc; q.fim += v*1000; q.tot = Math.max(q.tot + +v, 1); salvar(); relogio(); },
@@ -150,7 +157,10 @@ const acoes = {
   apagarcorridaja:v => { M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
   apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As cargas registradas nele também somem.</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
   apagartreinoja:v => { M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
-  exportar, importar:() => $('#arq').click(),
+  exportar:() => exportar(), salvarestragada:() => { const t = estragada(); if (t) exportar(t); },
+  apagarestragada:() => folha('<h2>Apagar os registros com defeito?</h2><p>Eles não abrem no app, mas podem ter dados seus. Não dá para desfazer.</p><button class="bt" data-a="apagarestragadaja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>'),
+  apagarestragadaja:() => { try { localStorage.removeItem(ESTRAGADA); } catch {} if (ilegivel) ilegivel.cru = null; fechar(); desenhar(); avisar('Registros com defeito apagados.'); },
+  paracopia:() => { if (!M.S.visto) { M.S.visto = hoje(); salvar(); } fechar(); ir('evolucao'); }, importar:() => $('#arq').click(),
   restaurar:() => { M.S = copia; copia = null; aplicar(M.S.cfg); salvar(); fechar(); desenhar(true); avisar('Cópia restaurada.'); },
 };
 document.addEventListener('click', e => {
@@ -197,10 +207,18 @@ document.addEventListener('submit', e => {
 // O aviso comum fica atrás da folha aberta, então o erro do formulário aparece dentro dela.
 function erroFolha(t) { const f = $('#folha').open ? $('#folha form') : $('#tela form'); let p = $('.erro', f); if (!p) { p = document.createElement('p'); p.className = 'erro'; p.setAttribute('role', 'alert'); f.prepend(p); } p.textContent = t; p.scrollIntoView({ block:'nearest' }); }
 
+// Outra aba do app gravou: usa os dados dela em vez de gravar por cima.
+addEventListener('storage', e => { if (e.key !== 'raia.v1' || !e.newValue) return; const tinha = !!M.S.sessao; recarregar(); if (tinha && !M.S.sessao) fechar(); if (!$('#folha').open) desenhar(); });
 let diaAtual = hoje();
+// Virou o dia com o app na tela. Espera a pessoa terminar de escrever ou fechar a folha.
+function virarDia() {
+  if (hoje() === diaAtual || $('#folha').open || document.activeElement?.matches?.('input, textarea, select')) return;
+  if (ui.dia === diaAtual) ui.dia = hoje(); diaAtual = hoje(); if (ui.aba !== 'sessao') desenhar();
+}
+setInterval(virarDia, 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  colarDepois(); acesa(); if (hoje() !== diaAtual) { diaAtual = ui.dia = hoje(); desenhar(); } relogio();
+  colarDepois(); acesa(); virarDia(); relogio();
 });
 // No iPhone o teclado cobre o fim da tela sem encolher a página. Com ele aberto, a folha ocupa só a parte que continua visível.
 const vv = window.visualViewport;
@@ -214,5 +232,6 @@ vv?.addEventListener('resize', teclado); vv?.addEventListener('scroll', teclado)
 
 acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar });
 desenhar();
+if (ilegivel) folha('<h2>Não consegui ler seus registros</h2><p>O que estava guardado neste aparelho veio com defeito, e o app abriu vazio. ' + (ilegivel.guardada ? 'O original não foi apagado: ficou guardado à parte.' : '<strong>Não consegui guardar o original. Salve em um arquivo agora, antes de usar o app.</strong>') + '</p><p>Se você tem uma cópia de segurança, restaure em Evolução.</p><button class="bt" data-a="paracopia">Ir para Cópia de segurança</button><button class="bt vaz" data-a="salvarestragada">Salvar o original em um arquivo</button>');
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

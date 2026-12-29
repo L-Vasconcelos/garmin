@@ -285,7 +285,7 @@ export function achar(txt, lista, prefere = []) {
   const w = new Set(pedacos(txt)), r = Object.entries(lista).map(([k, x]) => { const p = pedacos(x.n.replace(/\(.*\)/, '')), n = p.filter(z => w.has(z)).length; return { k, n, q:n/p.length + (prefere.includes(k) ? .6 : 0) + (p.length && w.has(p[0]) ? .5 : -.4) }; }).filter(x => x.n && x.q >= .8);
   return r.sort((a, b) => b.n*1 + b.q - a.n*1 - a.q)[0]?.k || null;
 }
-const APELIDO = [[/leg( press)?|legpress/, 'leg'],[/bulgaro/, 'bulgaro'],[/hack/, 'hack'],[/subida|step/, 'subida'],[/agachamento|agachar/, 'agacho'],[/abdutora/, 'abdutora'],[/ponta do pe|canela|tibial/, 'pontape'],[/saltinho|salto/, 'saltinhos'],[/supino inclinado/, 'supinc'],[/supino/, 'supreto'],[/stiff|terra/, 'stiff'],[/puxada|pulley/, 'puxada'],[/barra fixa/, 'barra'],[/serrote/, 'serrote'],[/remada/, 'rembaixa'],[/desenvolvimento/, 'desenv'],[/elevacao lateral/, 'lateral'],[/triceps/, 'tricorda'],[/rosca|biceps/, 'roscapol'],[/prancha/, 'prancha'],[/panturrilha/, 'panturr'],[/extensora/, 'extensora'],[/flexora/, 'flexora'],[/flexao/, 'flexao'],[/elevacao pelvica|pelvica/, 'pelvica'],[/voador|peck/, 'voador'],[/crucifixo|crossover/, 'cross']];
+const APELIDO = [[/\bleg\b|legpress/, 'leg'],[/bulgaro/, 'bulgaro'],[/hack/, 'hack'],[/subida|step/, 'subida'],[/agachamento|agachar/, 'agacho'],[/abdutora/, 'abdutora'],[/ponta do pe|canela|tibial/, 'pontape'],[/saltinho|salto/, 'saltinhos'],[/supino inclinado/, 'supinc'],[/supino/, 'supreto'],[/stiff|terra/, 'stiff'],[/puxada|pulley/, 'puxada'],[/barra fixa/, 'barra'],[/serrote/, 'serrote'],[/remada/, 'rembaixa'],[/desenvolvimento/, 'desenv'],[/elevacao lateral/, 'lateral'],[/triceps/, 'tricorda'],[/rosca|biceps/, 'roscapol'],[/prancha/, 'prancha'],[/panturrilha/, 'panturr'],[/extensora/, 'extensora'],[/flexora/, 'flexora'],[/flexao/, 'flexao'],[/elevacao pelvica|pelvica/, 'pelvica'],[/voador|peck/, 'voador'],[/crucifixo|crossover/, 'cross']];
 const exercicio = (t, X, prefere) => achar(t, X.EX, prefere) || APELIDO.find(([r]) => r.test(plano(t)))?.[1] || null;
 const DIA = [['domingo',0],['segunda',1],['terca',2],['quarta',3],['quinta',4],['sexta',5],['sabado',6]];
 const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -293,7 +293,7 @@ const dias = t => DIA.map(([n, d]) => [t.indexOf(n), d]).filter(x => x[0] >= 0).
 // A primeira chave encontrada no texto vale, então os nomes mais específicos vêm antes.
 const BOI = ['patinho','moida','alcatra','contrafile','mignon','coxaomole','musculo'], PEIXE = ['tilapia','atum','salmao','sardinha','merluza'];
 export const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:PEIXE, 'frutos do mar':['camarao'], 'contra file':['contrafile'], sobrecoxa:['sobrecoxa'], 'peito de frango':['frango'], frango:['frango','sobrecoxa'], porco:['lombo'], suin:['lombo'], 'carne de porco':['lombo'], 'carne suin':['lombo'], 'carne de boi':BOI, 'carne de vaca':BOI, 'carne bovin':BOI, 'carne de frango':['frango','sobrecoxa'],
-  'carne moida':['moida'], 'carne vermelha':[...BOI, 'lombo'], carne:[...BOI, 'lombo', 'frango', 'sobrecoxa', ...PEIXE, 'camarao'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'] };
+  'carne moida':['moida'], 'carne vermelha':[...BOI, 'lombo'], carne:[...BOI, 'lombo', 'frango', 'sobrecoxa', ...PEIXE, 'camarao'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'], legume:['legumes'], verdura:['legumes','salada'], brocoli:['legumes'], cenoura:['legumes'], abobrinha:['legumes'], salada:['salada'], tomate:['salada'], alface:['salada'] };
 // Dias de musculação pedidos por quantidade: "mais dois dias" soma aos atuais, "treinar 5 dias" é o total. null: o texto não fala disso.
 // Só passa o que é claramente musculação. Na dúvida, é melhor dizer que não entendeu do que mexer na semana.
 const NUMERO = { um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5, seis:6 }, QTD = `(\\d|${Object.keys(NUMERO).join('|')})`, ALVO = '(?:musculacao|academia|treinos?|treinar|malhar|forca)', NOMES = DIA.map(x => x[0]).join('|');
@@ -307,6 +307,13 @@ const FORA = /\bfaz\b|\bha\b|atras|falt(ei|ou|ar)|perdi|pul(ei|ar)|descans|folga
 // Dias que o texto dá para uma corrida ou para descansar não são de musculação.
 const DA_CORRIDA = new RegExp(`\\b(?:corr|long|tiro)\\w*(?:[ ,]|d[aeo]s?\\b|n[ao]s?\\b|e\\b|[ao]\\b|(?:feira|leve|forte|coringa)\\b|(?:continu|fic|permanec)\\w*|${NOMES})*`, 'g');
 const DE_FOLGA = new RegExp(`\\b(?:${NOMES})(?: feira)? (?:(?:fica|continua|segue) )?(?:livre|(?:de |para |pra )?(?:folga|descans\\w*))|\\b(?:folga|livre|descans\\w*) (?:n?[ao]s? |de )?(?:${NOMES})|\\b(?:${NOMES})(?: feira)? (?:eu )?nao (?:posso|consigo|da)\\b|\\bnao (?:posso|consigo|da) (?:n?[ao]s? |de )?(?:${NOMES})`, 'g');
+const VETO = /\bnao (?:\w+ ){0,2}?(?:posso|poder|poderei|consigo|conseguir|da|tenho|quero|vou|treino|corro)\b/, DE_PARA = new RegExp(`\\b(?:d[aeo]|n[ao]) (${NOMES})(?: feira)? (?:para|pra|pro|por|pela|pelo) (?:[ao] |de )?(${NOMES})\\b`);
+// Lista de dias é só o que está escrito como lista: "segunda, quarta e sexta". Em "a de quarta pode ser na quinta" não há lista.
+const CORRIDO = new RegExp(`(${NOMES})(?: feira)? (?:a|ate|ate a) (${NOMES})`), LIGA = new RegExp(`\\b(?:${NOMES}|feiras?|e|em|tambem|n[ao]s?|d[aeo]s?|[ao]s?|aos?)\\b|[ ,]`, 'g');
+// "Às terças e quintas" vale como "terça e quinta". Destino: o dia para onde a pessoa pede para mudar.
+const PLURAL = new RegExp(`\\b(${NOMES})s\\b`, 'g'), DESTINO = new RegExp(`\\b(?:mud|pass|mov|troc|coloc|jog|bot)\\w* (?:\\w+ ){0,3}?(?:para|pra|pro) (?:[ao] )?(${NOMES})\\b`);
+const emLista = t => { const p = DIA.map(([n]) => t.indexOf(n)).filter(i => i >= 0); return p.length < 2 || !t.slice(Math.min(...p), Math.max(...p)).replace(LIGA, ''); };
+const deAte = t => { const m = CORRIDO.exec(t); if (!m) return null; const [a, b] = m.slice(1).map(n => (DIA.find(x => x[0] === n)[1] + 6) % 7); return b > a ? Array.from({ length:b-a+1 }, (_, i) => (a+i+1) % 7) : null; };
 const semOutrosDias = t => t.replace(DE_FOLGA, ' ').replace(DA_CORRIDA, ' ');
 const diasAtuais = c => P.letrasDe(c).filter(k => c.dias[k] !== null).map(k => c.dias[k]);
 function pedidoDeDias(texto, c) {
@@ -375,26 +382,37 @@ function alimentosDoTexto(t, X) {
   return [...f];
 }
 export function entender(texto, c, pesos = []) {
-  const t = plano(texto), X = P.montar(c), r = []; let m;
+  const t = plano(texto).replace(PLURAL, '$1'), X = P.montar(c), r = []; let m;
   const TL = Object.keys(X.TREINOS), usados = TL.flatMap(k => X.TREINOS[k].tri.flatMap(x => x.ex)), letra = /(?:treino|musculacao) ([a-f])\b/.exec(t)?.[1]?.toUpperCase();
   const D = lerDor(t); if (D.dor.length || D.livre.length) {
     const al = /alergi|intoler/.test(t) ? alimentosDoTexto(t, X) : []; // dor e alergia na mesma frase: valem as duas
     return [{ op:'poupar', p:{ partes:[...new Set([...c.poupar, ...D.dor])].filter(x => !D.livre.includes(x)) } }, ...(al.length ? [{ op:'nao_como', p:{ alimentos:[...new Set([...c.fora, ...al])] } }] : [])];
   }
   if (/(so|apenas|somente) (com |tenho )?halter/.test(t)) return [{ op:'equipamento', p:{ modo:'halteres' } }];
+  if (/academia completa|voltei ((pra|para|a) )+academia|(voltei|cheguei) (de|da|das) (viagem|ferias)/.test(t)) return [{ op:'equipamento', p:{ modo:'completa' } }];
   if (/\bem casa\b|sem equipamento|sem academia|academia fechad|viagem|viaj|hotel/.test(t)) return [{ op:'equipamento', p:{ modo:'corpo' } }];
-  if (/academia completa|voltei (pra|para|a) academia/.test(t)) return [{ op:'equipamento', p:{ modo:'completa' } }];
   const ds = dias(t), mais = pedidoDeDias(t, c); if (mais) return mais;
-  if (!/descanso|corr|km/.test(t) && (m = /(\d{2}) ?(min|minutos)\b/.exec(t)) && /tempo|tenho|treino|so |dura/.test(t)) return [{ op:'tempo', p:{ minutos:+m[1] } }];
-  if ((m = /\b(5|10) ?(km|k)\b.*?(?:(\d)h ?(\d{1,2})|(\d{2}) ?(?:min|:)(?: ?(\d{2}))?)/.exec(t)) && /tempo|corri|fiz|marca|fech/.test(t)) {
-    const s = m[3] ? m[3]*3600 + m[4]*60 : m[5]*60 + (+m[6] || 0), p = { cinco:c.marca[5], dez:c.marca[10] }; p[m[1] === '5' ? 'cinco' : 'dez'] = s; if (p.cinco && p.dez && p.dez < p.cinco*2) delete p[m[1] === '5' ? 'dez' : 'cinco']; return [{ op:'marca', p }];
+  if (!/descanso|corr|km|\b\d+ ?k\b/.test(t) && (m = /(\d{2}) ?(min|minutos)\b/.exec(t)) && /tempo|tenho|treino|so |dura/.test(t)) return [{ op:'tempo', p:{ minutos:+m[1] } }];
+  // "4,5 km" não é 5 km, e meta não é tempo atual.
+  const meta = /quero|queria|meta|objetivo|sonho|pretendo|gostaria|vou (correr|fazer|fechar)/.test(t) && !/corri|fiz|fechei|completei|terminei|atualiz|registr|meu tempo|tempo atual/.test(t);
+  if (!meta && (m = /(?:^|[^\d,.])(5|10) ?(km|k)\b.*?(?:(\d) ?h(?:oras?)? ?(?:e )?(?:(\d{1,2})(?!\d| ?k))?|(\d{2}) ?(?:min(?:utos?)?|:) ?(?:e )?(?:(\d{2})(?! ?k))?)/.exec(t)) && /tempo|corri|fiz|marca|fech|complet|termin/.test(t)) {
+    const s = m[3] ? m[3]*3600 + (+m[4] || 0)*60 : m[5]*60 + (+m[6] || 0), p = { cinco:c.marca[5], dez:c.marca[10] }; p[m[1] === '5' ? 'cinco' : 'dez'] = s; if (p.cinco && p.dez && p.dez < p.cinco*2) delete p[m[1] === '5' ? 'dez' : 'cinco']; return [{ op:'marca', p }];
   }
   if (/bloco|recomec/.test(t) && (m = /\b(\d{1,2}) ?(?:\/|de )? ?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*(?: de (\d{4}))?/.exec(t))) { const mm = MESES.indexOf(m[2]) + 1, h = new Date(), an = m[3] || (new Date(h.getFullYear(), mm-1, +m[1]+40) < h ? h.getFullYear()+1 : h.getFullYear()); return [{ op:'inicio', p:{ data:`${an}-${String(mm).padStart(2,'0')}-${m[1].padStart(2,'0')}` } }]; }
   if ((m = /\b(3|tres|4|quatro) refeic/.exec(t))) return [{ op:'refeicoes', p:{ quantas:/3|tres/.test(m[1]) ? 3 : 4 } }];
-  if (ds.length && /long[ao]|tiro|forte|coringa|leve|(treino|musculacao) [a-f]\b/.test(t) && /mud|pass|troc|mov|fazer|coloc|para|pra/.test(t)) return [{ op:'mover', p:{ item:letra || (/long[ao]/.test(t) ? 'g' : /tiro|forte/.test(t) ? 'q' : /coringa/.test(t) ? 'x' : 'l'), dia:ds.at(-1) } }];
-  if (ds.length > 1 && /corr/.test(t) && !/muscul|treinar|academia|peso|forca/.test(t)) return [{ op:'semana', p:{ corrida:ds.slice(0,3) } }];
-  const df = dias(semOutrosDias(t));
-  if (df.length > 1 && /muscul|treinar|treino|academia|forca/.test(t) && !/corr/.test(t) && !NEGA.test(t)) {
+  // Dia que a pessoa não pode usar nunca vira dia de treino. "De quarta para quinta" move só o que está na quarta.
+  const veta = VETO.test(t.replace(DE_FOLGA, ' ')), troca = DE_PARA.exec(t);
+  const destino = DESTINO.exec(t)?.[1]; // "não consigo no sábado, passa para domingo": o dia pedido vale, o vetado não
+  if ((!veta || destino) && ds.length && /long[ao]|tiro|forte|coringa|leve|(treino|musculacao) [a-f]\b/.test(t) && /mud|pass|troc|mov|fazer|coloc|para|pra/.test(t)) return [{ op:'mover', p:{ item:letra || (/long[ao]/.test(t) ? 'g' : /tiro|forte/.test(t) ? 'q' : /coringa/.test(t) ? 'x' : 'l'), dia:destino ? DIA.find(x => x[0] === destino)[1] : ds.at(-1) } }];
+  if (troca && !veta && !/descans|folga|horario|jantar|almoco|cafe|lanche|refeic|comida|prato|dieta/.test(t) && /mud|pass|troc|mov|adi|antecip|jog|coloc|bot/.test(t)) {
+    const [de, para] = troca.slice(1).map(n => DIA.find(x => x[0] === n)[1]), corre = ['l','q','x','g'].find(k => c.dias[k] === de), pega = LETRAS.find(k => c.dias[k] === de);
+    const item = /corr/.test(t) ? corre : /muscul|academia|forca|malh/.test(t) ? pega : /trein/.test(t) ? pega || corre : pega && corre ? null : pega || corre;
+    return item ? [{ op:'mover', p:{ item, dia:para } }] : [];
+  }
+  if (!veta && ds.length > 1 && emLista(t) && !deAte(t) && /corr/.test(t) && !/muscul|treinar|academia|peso|forca/.test(t)) return [{ op:'semana', p:{ corrida:ds.slice(0,3) } }];
+  // "Trocar o supino por flexão nos treinos de terça e quinta" fala do exercício, não dos dias.
+  const so = semOutrosDias(t), df = deAte(so) || dias(so), doExercicio = /troc|substitu|no lugar|em vez/.test(t) && /\b(por|pelo|pela|no lugar|em vez)\b/.test(t) && exercicio(t, X, usados);
+  if (!veta && !doExercicio && df.length > 1 && emLista(so) && /muscul|treinar|treino|academia|forca/.test(t) && !/corr/.test(t) && !NEGA.test(t)) {
     // "Mais musculação na quarta e na sexta" soma aos dias de hoje; sem "mais", a lista é a semana inteira.
     const soma = SOMA.test(t) || /\bmais (dias? de |treinos? de )?(muscul|trein|academia|forca)|tambem|acrescent|adicion/.test(t);
     return [{ op:'semana', p:{ forca:soma ? listaDias([...diasAtuais(c), ...df]) : df.slice(0,c.prog ? 6 : 5) } }];

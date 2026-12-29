@@ -2,6 +2,15 @@
 import { LETRAS, arrumar, montar, eAntigo, inicioPara } from './plano.js';
 
 export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], sinais:[], dias:{}, opc:{}, sessao:null, backup:null, visto:null, adiado:null, garmin:null };
+// Cada parte no formato certo: lista é lista, dia é objeto. O que veio com outro formato começa vazio, em vez de travar as telas.
+const objeto = x => !!x && typeof x === 'object' && !Array.isArray(x);
+export function inteiro(x) {
+  const S = { ...structuredClone(VAZIO), ...(objeto(x) ? x : {}) };
+  for (const k of ['hist','pesos','cinturas','treinos','corridas','sinais']) if (!Array.isArray(S[k])) S[k] = []; else if (S[k].some(y => !objeto(y))) S[k] = S[k].filter(objeto);
+  for (const k of ['cfg','sessao']) if (S[k] && !objeto(S[k])) S[k] = null; for (const k of ['visto','adiado','backup']) if (S[k] && typeof S[k] !== 'string') S[k] = null;
+  S.opc = objeto(S.opc) ? S.opc : {}; S.dias = objeto(S.dias) ? Object.fromEntries(Object.entries(S.dias).filter(([, d]) => objeto(d)).map(([k, d]) => [k, { ...d, ref:objeto(d.ref) ? d.ref : {}, sup:objeto(d.sup) ? d.sup : {}, opc:objeto(d.opc) ? d.opc : {} }])) : {};
+  return S;
+}
 // As primeiras versões guardavam prova, dia do longão e dieta soltos; depois eles foram para os ajustes.
 // Quem vinha do plano com prova entra no plano de 6 semanas. Um treino montado no questionário não se perde: fica no desfazer.
 export function migrar(S, hoje) {
@@ -19,12 +28,13 @@ export function migrar(S, hoje) {
   delete S.prova; delete S.longo; delete S.plano; return S;
 }
 
-const dia = s => /^\d{4}-\d\d-\d\d$/.test(s), n = x => typeof x === 'number' && Number.isFinite(x);
+const dia = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s), n = x => typeof x === 'number' && Number.isFinite(x);
 // Confere uma cópia inteira antes de trocar o que está no app. Aceita letras de treino e exercícios que já saíram do plano:
 // eles continuam no catálogo, porque os registros antigos usam.
 export function validar(x, hoje) {
   if (!x || x.v !== 1 || (x.cfg ? typeof x.cfg !== 'object' : !dia(x.prova))) throw new Error('cópia inválida');
-  const S = migrar({ ...structuredClone(VAZIO), ...structuredClone(x), sessao:null }, hoje), E = montar(S.cfg).EX, id = v => typeof v === 'string' && Object.hasOwn(E, v);
+  for (const k of ['pesos','cinturas','treinos','corridas']) if (x[k] !== undefined && !Array.isArray(x[k])) throw new Error('cópia inválida');
+  const S = migrar({ ...inteiro(structuredClone(x)), sessao:null }, hoje), E = montar(S.cfg).EX, id = v => typeof v === 'string' && Object.hasOwn(E, v);
   const ok = ['pesos','cinturas','treinos','corridas'].every(k => Array.isArray(S[k]))
     && S.pesos.every(p => dia(p.d) && n(p.kg)) && S.cinturas.every(p => dia(p.d) && n(p.cm)) && S.corridas.every(c => dia(c.d) && n(c.km) && n(c.seg) && (!c.fc || n(c.fc)))
     && S.treinos.every(t => dia(t.d) && LETRAS.includes(t.t) && n(t.id) && n(t.ini) && n(t.fim) && (!t.fc || n(t.fc)) && Array.isArray(t.log) && t.log.every(y => id(y.ex) && n(y.reps) && (y.kg === null || n(y.kg))));

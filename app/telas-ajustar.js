@@ -6,10 +6,10 @@ import { lerTexto, lerArquivo, cruzar, marcas } from './saude.js';
 import { lerGarmin, juntarSinais } from './garmin.js';
 import { faixaProt } from './perfil.js';
 import { TEMPOS } from './montador.js';
-import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, CURTO, REF, ABAS, ANTIGA } from './telas.js';
+import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, CURTO, REF, ABAS, ANTIGA, ESTRAGADA } from './telas.js';
 
 const A = {}; // desenhar, ir, erroFolha e guardar chegam de app.js
-let previa = null, lido = null, conversa = [], esperando = false;
+let previa = null, lido = null, conversa = [], vez = 0;
 const DOW = [1,2,3,4,5,6,0];
 const ia = () => import('./assistente.js'), temChave = () => { try { return !!localStorage.getItem('raia.chave'); } catch { return false; } };
 const min = s => s ? relogio(s) : 'sem registro', sinal = n => `${n > 0 ? '+' : '−'}${R.num(Math.abs(n),0)} kcal`;
@@ -62,6 +62,8 @@ export function telaAjustar() {
 const SETA = '<svg class="st" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
 // ---------- peças de formulário ----------
+// Valor atual fora da lista entra nela: sem isso, nada viria marcado e enviar mudaria o ajuste.
+const comAtual = (l, v, n) => l.some(([k]) => +k === +v) ? l : [...l, [String(v), n]].sort((a, b) => a[0] - b[0]);
 const opcoes = (nome, l, sel, tipo = 'checkbox') => `<div class="mq">${l.map(([v, n]) => `<label><input type="${tipo}" name="${nome}" value="${v}" ${sel.includes(v) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>`;
 const campo = (n, nome, v = '', x = '') => `<label class="campo">${n}<input name="${nome}" value="${esc(v)}" autocomplete="off" ${x}></label>`;
 const NUM = 'inputmode="decimal"', sel = (n, nome, l, v, x = '') => `<label class="campo">${n}<select name="${nome}" ${x}>${l.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
@@ -108,21 +110,21 @@ const ABRE = {
   perfil:() => { if (ui.aba !== 'perfil') ui.antes = ui.aba; fechar(); A.ir('perfil'); },
   exercicios:() => folha(`<h2>Exercícios</h2><p>Toque no que quer trocar. Ele muda no plano, em toda semana.</p>${Object.keys(TREINOS).filter(t => C.dias[t] !== null).map(t => `<div><h3>${nomeTreino(t)}</h3>${TREINOS[t].tri.map(x => x.ex.map(e => `<button class="op" data-a="trocarplano" data-v="${t}:${e}"><b>${EX[e].n}</b><small>${MUSCULOS[EX[e].m]}, ${faixaTxt(EX[e])}${EX[e].u === 's' ? ' s' : ' repetições'}</small></button>`).join('')).join('')}</div>`).join('')}<button class="bt vaz" data-a="aj" data-v="exercicio_novo">Cadastrar um exercício</button>`),
   exercicio_novo:(v = '') => form('novo_exercicio', 'Novo exercício', v ? `Entra no lugar de ${EX[v.split(':')[1]].n.toLowerCase()}.` : 'Depois ele aparece nas trocas do mesmo músculo.', `${v ? `<input type="hidden" name="treino" value="${v.split(':')[0]}"><input type="hidden" name="sai" value="${v.split(':')[1]}">` : ''}${campo('Nome', 'nome', '', 'maxlength="44" required')}${sel('Músculo principal', 'musculo', Object.entries(MUSCULOS), v ? EX[v.split(':')[1]].m : 'peito')}${sel('Equipamento', 'equipamento', [['maq','Máquina'],['polia','Polia'],['hal','Halteres'],['barra','Barra'],['corpo','Peso do corpo']], 'maq')}<div class="dupla">${campo('De (repetições)', 'de', 8, NUM)}${campo('Até', 'ate', 12, NUM)}</div><fieldset><legend>Costuma incomodar alguma articulação?</legend>${opcoes('forca', Object.entries(PARTE_CORPO), [])}</fieldset>`),
-  tempo:() => form('tempo', 'Tempo por treino', 'Com menos tempo, corto descanso e depois séries do fim. Com mais, somo séries nos primeiros blocos.', opcoes('minutos', [['0',`Padrão, ${C.prog?.min || 45}`],['25','25'],['30','30'],['35','35'],['40','40'],['50','50'],['60','60']], [String(C.tempo || 0)], 'radio')),
+  tempo:() => form('tempo', 'Tempo por treino', 'Com menos tempo, corto descanso e depois séries do fim. Com mais, somo séries nos primeiros blocos.', opcoes('minutos', comAtual([['0',`Padrão, ${C.prog?.min || 45}`],['25','25'],['30','30'],['35','35'],['40','40'],['50','50'],['60','60']], C.tempo || 0, C.tempo), [String(C.tempo || 0)], 'radio')),
   poupar:() => form('poupar', 'Dor ou lesão', 'Marque o que incomoda. Troco todo exercício que força essa parte. Dor forte, inchaço ou que piora a cada treino: pare e procure um médico ou fisioterapeuta.', opcoes('partes', Object.entries(PARTE_CORPO), C.poupar)),
   foco:() => form('foco', 'Músculo em foco', 'Em cada treino, troco um exercício pequeno por séries do músculo escolhido, sem alongar o tempo. A D e a E, se você usa, continuam sem perna.', opcoes('grupo', [['nenhum','Equilibrado'], ...Object.entries(FOCOS).map(([k, x]) => [k, x[0]])], [C.foco || 'nenhum'], 'radio')),
   equipamento:() => form('equipamento', 'Equipamento', 'Bom para viagem ou academia fechada. Para voltar, é só escolher de novo.', opcoes('modo', Object.entries(EQUIP), [C.equip], 'radio')),
   descanso:() => form('descanso', 'Descanso', 'Vale para o fim de cada bloco. Mais descanso no exercício mais pesado ajuda a manter a carga.', `${sel('Bloco', 'alvo', Object.keys(TREINOS).flatMap(t => TREINOS[t].tri.map((x, i) => [`${t}-${i+1}`, `${t}: ${x.ex.map(e => EX[e].n.toLowerCase()).join(' e ')}, ${x.desc} s`])), 'A-1')}${campo('Segundos', 'segundos', TREINOS.A.tri[0].desc, NUM)}`),
   inicio:() => form('inicio', 'Começo do bloco', `São 6 semanas, sempre a partir de uma segunda. Use para adiar ou, depois do teste de 5 km, para fazer o bloco de novo.`, campo('Segunda-feira', 'data', C.inicio >= R.segunda(hoje()) ? C.inicio : R.somaDias(R.segunda(hoje()), 7), 'type="date" required')),
   marca:() => { const a = mmss(C.marca[5]), b = mmss(C.marca[10]); form('marca', 'Seus tempos', 'Recalculo todos os ritmos. Pode deixar um dos dois em branco.', `<fieldset><legend>5 km</legend><div class="dupla">${campo('Minutos', 'm5', a[0], NUM)}${campo('Segundos', 's5', a[1], NUM)}</div></fieldset><fieldset><legend>10 km</legend><div class="dupla">${campo('Minutos', 'm10', b[0], NUM)}${campo('Segundos', 's10', b[1], NUM)}</div></fieldset>`); },
-  volume:() => form('volume_corrida', 'Volume de corrida', 'Muda a corrida leve, a coringa e a longa. A corrida forte e o teste ficam iguais.', opcoes('porcento', [['70','70%'],['80','80%'],['90','90%'],['100','Plano'],['110','110%'],['120','120%']], [String(C.volume)], 'radio')),
+  volume:() => form('volume_corrida', 'Volume de corrida', 'Muda a corrida leve, a coringa e a longa. A corrida forte e o teste ficam iguais.', opcoes('porcento', comAtual([['70','70%'],['80','80%'],['90','90%'],['100','Plano'],['110','110%'],['120','120%']], C.volume, `${C.volume}%`), [String(C.volume)], 'radio')),
   semana:() => form('semana', 'Dias da semana', 'Marque quando você pode. Eu distribuo os treinos para a perna pesada não cair antes da corrida forte nem da longa.' + (C.prog ? '' : ' Com 4 ou 5 dias entram treinos de 30 minutos, só de superiores: a perna não ganha carga.'), `<fieldset><legend>${C.prog ? `Musculação, ${Object.keys(C.prog.T).length} dias` : 'Musculação, de 2 a 5 dias'}</legend>${opcoes('forca', DOW.map(d => [String(d), CURTO[d]]), Object.keys(TREINOS).filter(t => C.dias[t] !== null).map(t => String(C.dias[t])))}</fieldset><fieldset><legend>Corrida, de 1 a 3 dias</legend>${opcoes('corrida', DOW.map(d => [String(d), CURTO[d]]), ['l','q','g'].filter(k => C.dias[k] !== null).map(k => String(C.dias[k])))}</fieldset><fieldset><legend>Corrida coringa, leve e opcional</legend>${opcoes('coringa', [['1','Quero'],['0','Sem coringa']], [C.dias.x === null ? '0' : '1'], 'radio')}</fieldset><button type="button" class="lk" data-a="aj" data-v="mover">Prefiro mover um só</button>`),
   mover:() => form('mover', 'Mover um dia', 'Se já houver outro do mesmo tipo no dia, eles trocam de lugar.', `${sel('O quê', 'item', [...LETRAS.filter(t => C.dias[t] !== null).map(t => [t, `${nomeTreino(t)}, ${DIAS[C.dias[t]].toLowerCase()}`]), ...Object.entries(CORRIDAS).filter(([k]) => C.dias[k] !== null).map(([k, n]) => [k, `${n}, ${DIAS[C.dias[k]].toLowerCase()}`])])}${sel('Para', 'dia', DOW.map(d => [String(d), DIAS[d]]), '1')}`),
   fora:() => form('nao_como', 'O que você não come', 'Troco por um equivalente e refaço as gramas. Se o prato não fechar a proteína sem ele, o prato sai.', alimentos('alimentos', C.fora)),
   prato:() => form('novo_prato', 'Criar um prato', 'Marque uma proteína, um carboidrato e o que mais quiser.' + (SEMCONTA ? '' : ' As gramas saem certas para cada tipo de dia.'), `${campo('Nome do prato', 'nome', '', 'maxlength="44" required')}${sel('Refeição', 'refeicao', REFS_DIA.map(r => [r, REF[r]]), 'almoco')}${alimentos('alimentos', [])}`),
   alimento_novo:() => form('novo_alimento', 'Cadastrar alimento', 'Use a coluna de 100 g do rótulo.', `${campo('Nome', 'nome', '', 'maxlength="44" required')}${sel('Grupo', 'grupo', Object.entries(GRUPOS).map(([k, g]) => [k, g.n]), 'carne')}<div class="dupla">${campo('Calorias (kcal)', 'kcal', '', NUM)}${campo('Proteína (g)', 'proteina', '', NUM)}</div><div class="dupla">${campo('Gordura (g)', 'gordura', '', NUM)}${campo('Carboidrato (g)', 'carboidrato', '', NUM)}</div>`),
   refeicoes:() => form('refeicoes', 'Refeições por dia', 'Com 3, o lanche sai e as outras crescem. O total do dia é o mesmo.', opcoes('quantas', [['3','3'],['4','4']], [String(C.refs)], 'radio')),
-  calorias:() => form('calorias', 'Calorias', 'Soma ou tira da dieta escolhida. A maior parte sai do carboidrato; a proteína não muda.', opcoes('delta', [-300,-200,-100,0,100,200,300].map(n => [String(n), n ? sinal(n) : 'Como na dieta']), [String(C.kcal)], 'radio')),
+  calorias:() => form('calorias', 'Calorias', 'Soma ou tira da dieta escolhida. A maior parte sai do carboidrato; a proteína não muda.', opcoes('delta', comAtual([-300,-200,-100,0,100,200,300].map(n => [String(n), n ? sinal(n) : 'Como na dieta']), C.kcal, sinal(C.kcal)), [String(C.kcal)], 'radio')),
   proteina:() => { const u = M.S.pesos.at(-1); form('proteina', 'Proteína', `${C.perfil ? `Para o seu perfil, vai de ${faixaProt(C.perfil).join(' a ')} g. Escreva 0 para voltar ao padrão. ` : u ? `Pelo seu último peso, 2 g por quilo dão ${Math.round(u.kg*2/5)*5} g. ` : ''}As calorias do dia não mudam.`, campo('Gramas por dia', 'gramas', C.prot || R.meta(C.plano === 'ideal' ? 'treino' : C.plano).p, NUM)); },
   suplementos:() => folha(`<h2>Suplementos</h2><div>${SUPLEMENTOS.map(s => `<div class="feita"><span>${s.n}<small>${s.q}</small></span><button class="lk" data-a="tirasup" data-v="${s.id}">Tirar</button></div>`).join('')}</div><form data-f="op" data-op="suplemento" class="fo"><h3>Incluir outro</h3><input type="hidden" name="acao" value="adicionar">${campo('Nome', 'nome', '', 'maxlength="44" required')}${campo('Dose', 'dose', '', 'maxlength="80" placeholder="Ex.: 1 cápsula no almoço"')}<button class="bt">Incluir</button></form>`),
   horarios:() => form('horarios', 'Horários', 'A tela Hoje segue esta ordem.', Object.entries({ cafe:'Café da manhã', treino:'Musculação', almoco:'Almoço', ...(C.refs === 4 ? { lanche:'Lanche' } : {}), corrida:'Corrida', jantar:'Jantar', longao:'Corrida longa' }).map(([k, n]) => campo(n, k, hhmm(C.horas[k]), 'type="time" required')).join('')),
@@ -164,7 +166,7 @@ function tentar(ops, fala) {
   catch (e) { if (!(e instanceof Recusa)) throw e; if (formAberto()) A.erroFolha(e.message); else folha(`<h2>Não dá desse jeito</h2><p>${esc(e.message)}</p><button class="bt" data-a="fechar">Entendi</button>`); return false; }
 }
 async function pedir(txt) {
-  if (esperando || !txt.trim()) return; const t = tendencia();
+  if (!txt.trim()) return; const t = tendencia();
   // Sinal de alerta vem antes de qualquer ajuste de plano, com ou sem a IA.
   if (urgente(txt)) return folha('<h2>Pare o treino agora</h2><p>Dor no peito, falta de ar fora do normal, tontura ou desmaio podem ser algo sério. Se for forte ou não passar em poucos minutos, ligue 192 (SAMU) ou vá a um pronto-socorro.</p><p>Se já passou, fale com um médico antes de voltar a treinar.</p><a class="bt" href="tel:192">Ligar 192</a><button class="bt vaz" data-a="fechar">Fechar</button>');
   // Treino novo precisa das respostas do questionário; nem a IA nem as frases curtas montam um sem elas.
@@ -176,14 +178,14 @@ async function pedir(txt) {
     if (semParteDolorida(txt)) return folha('<h2>Sobre essa dor</h2><p>Eu só sei adaptar o treino para joelho, ombro, lombar e punho. Em outra parte, pare o exercício ou a corrida que causa a dor. Se for forte, inchar ou durar mais de uma semana, procure um médico ou fisioterapeuta.</p><p><strong>Se a dor for no peito, pare e ligue 192.</strong></p><button class="bt" data-a="aj" data-v="poupar">Abrir Dor ou lesão</button><button class="bt vaz" data-a="fechar">Fechar</button>');
     return folha(`<h2>Não entendi esse pedido</h2><p>Sem a IA, entendo frases curtas como estas:</p><ul class="simples"><li>mais dois dias de musculação</li><li>troca o supino reto por supino na máquina</li><li>estou com dor no joelho</li><li>só tenho 30 minutos</li><li>passar a corrida longa para domingo</li><li>corri 5 km em 26:30</li><li>não gosto de atum</li></ul><button class="bt" data-a="fechar">Tentar de novo</button><button class="bt vaz" data-a="aj" data-v="assistente">Ligar a IA</button>`);
   }
-  esperando = true; folha('<h2>Pensando no seu pedido</h2><p role="status">Costuma levar alguns segundos.</p>');
+  // Fechou a folha ou pediu outra coisa: a resposta antiga não aparece nem trava o pedido seguinte.
+  const eu = ++vez, velho = () => eu !== vez || !$('#folha').open || !$('#pensando'); folha('<h2>Pensando no seu pedido</h2><p role="status" id="pensando">Costuma levar alguns segundos.</p>');
   try {
     const m = await ia(), base = C, r = await m.perguntar(txt, C, { hoje:hoje(), semana:ag(hoje()).semana.rotulo, tendencia:t }, conversa);
-    if (!$('#folha').open) return; if (C !== base) return folha('<h2>O plano mudou enquanto eu pensava</h2><p>Peça de novo, por favor.</p><button class="bt" data-a="fechar">Fechar</button>');
+    if (velho()) return; if (C !== base) return folha('<h2>O plano mudou enquanto eu pensava</h2><p>Peça de novo, por favor.</p><button class="bt" data-a="fechar">Fechar</button>');
     if (r.ops.length) { conversa = []; mostrar(r.ops, { c:r.c, mudou:comparar(C, r.c), avisos:verAvisos(r.c, C, hoje()) }, r.texto); }
     else { conversa = r.conversa; folha(`<h2>Resposta</h2><p>${esc(r.texto || 'Não consegui montar uma mudança com esse pedido.')}</p><form data-f="pedido" class="fo"><label class="campo">Responder<textarea name="t" rows="2" maxlength="600"></textarea></label><button class="bt">Enviar</button></form><button class="bt vaz" data-a="fechar">Fechar</button>`); }
-  } catch (e) { if ($('#folha').open) folha(`<h2>Não deu certo</h2><p>${esc(e.message)}</p><button class="bt" data-a="fechar">Fechar</button>`); }
-  finally { esperando = false; }
+  } catch (e) { if (!velho()) folha(`<h2>Não deu certo</h2><p>${esc(e.message)}</p><button class="bt" data-a="fechar">Fechar</button>`); }
 }
 
 // ---------- iPhone ----------
@@ -257,14 +259,16 @@ function receberGarmin(txt) {
       : g.blocos ? ['A Garmin respondeu sem dados', 'Não veio nenhuma atividade, sono nem coração. Confira as datas e os endereços no atalho e sincronize o relógio com o celular.'] : ['Não é a resposta da Garmin', 'O que está copiado não tem os dados que o atalho Buscar Garmin traz. Rode o atalho e cole de novo.'];
     return folha(`<h2>${t}</h2><p>${x}</p><button class="bt" data-a="fechar">Fechar</button>`);
   }
-  S.sinais = juntarSinais(S.sinais, g.sinais); S.garmin = Date.now(); ui.busca = g.falhas ? 0 : 2; salvar(); A.desenhar();
+  S.sinais = juntarSinais(S.sinais, g.sinais); S.garmin = Date.now(); salvar();
   chegou(g, 'garmin', [g.sinais.length && `Entraram sono e coração de ${g.sinais.length} ${g.sinais.length > 1 ? 'dias' : 'dia'}. `, g.falhas && 'A busca veio incompleta: a Garmin recusou uma parte. Tente de novo mais tarde. '].filter(Boolean).join(''));
+  // "Tudo em dia" só quando não sobrou nada para a pessoa confirmar.
+  lido.falhas = g.falhas; ui.busca = g.falhas || lido.corridas.length || lido.treinos.length ? 0 : 2; A.desenhar();
 }
 function trazer(f) {
   const S = M.S, cs = f.getAll('c').map(i => lido.corridas[i]), ts = f.getAll('t').map(i => { const t = lido.treinos[i], l = f.get(`l${i}`); return t.novo && TREINOS[l] ? { ...t, t:l } : t; }); if (!cs.length && !ts.length) return A.erroFolha('Marque pelo menos um.');
   for (const c of cs) A.guardar(S.corridas, { d:c.d, km:c.km, seg:c.seg, ini:c.ini, ...(c.fc ? { fc:c.fc, fcmax:c.fcmax } : {}) });
   for (const t of ts) { if (t.novo) { S.treinos.push({ id:t.ini, d:t.d, t:t.t, ini:t.ini, fim:t.fim, log:[], saude:1, ...(t.fc ? { fc:t.fc, fcmax:t.fcmax } : {}) }); S.treinos.sort((a, b) => a.ini-b.ini); } else Object.assign(S.treinos.find(x => x.id === t.id), { fc:t.fc, fcmax:t.fcmax }); }
-  if (lido.origem !== 'garmin') S.saude = hoje(); lido = null; salvar(); fechar(); A.desenhar(); const n = cs.length+ts.length;
+  if (lido.origem !== 'garmin') S.saude = hoje(); else if (!lido.falhas) ui.busca = 2; lido = null; salvar(); fechar(); A.desenhar(); const n = cs.length+ts.length;
   // Correu mais rápido que o tempo cadastrado? Oferece ritmos novos.
   const m = marcas(S.corridas, hoje()), p = { cinco:C.marca[5], dez:C.marca[10] }; let melhor = false; if (m.cinco && (!p.cinco || m.cinco < p.cinco-10)) { p.cinco = m.cinco; melhor = true; } if (m.dez && (!p.dez || m.dez < p.dez-20)) { p.dez = m.dez; melhor = true; }
   if (melhor && p.cinco && p.dez && p.dez < p.cinco*2) { if (m.dez === p.dez) delete p.cinco; else delete p.dez; }
@@ -283,7 +287,7 @@ export const acoesAjuste = {
   aj:k => { const [n, ...r] = k.split('|'); ABRE[n]?.(r.join('|') || undefined); },
   aplicarajuste:() => {
     if (!previa) return; const S = M.S, { c, txt, apagar } = previa, entrada = ui.aba === 'perfil', novo = ui.aba === 'montar'; previa = null; conversa = []; if (c.perfil) S.visto = hoje();
-    if (apagar) { S.hist = S.hist.filter(h => h.txt !== TITULO.perfil).map(h => h.antes.perfil ? { ...h, antes:{ ...h.antes, perfil:null, kcal:0, prot:null } } : h); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); S.sinais = []; S.garmin = null; try { localStorage.removeItem(ANTIGA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
+    if (apagar) { S.hist = S.hist.filter(h => h.txt !== TITULO.perfil).map(h => h.antes.perfil ? { ...h, antes:{ ...h.antes, perfil:null, kcal:0, prot:null } } : h); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); S.sinais = []; S.garmin = null; try { localStorage.removeItem(ANTIGA); localStorage.removeItem(ESTRAGADA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
     ajustar(c, txt); fechar(); if (novo) { ui.treino = null; ui.de = 'semana'; A.ir('treino'); } else entrada ? A.ir(ui.antes || 'comida') : A.desenhar(); avisar(M.S.sessao ? 'Plano atualizado. O treino aberto continua como começou.' : 'Plano atualizado. Dá para desfazer em Ajustar.'); },
   sairperfil:() => A.ir(ui.antes || 'hoje'),
   sairmontar:() => A.ir(ui.antes || 'semana'),

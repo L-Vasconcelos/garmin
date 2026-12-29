@@ -53,7 +53,8 @@ export function sinais(lista, hoje) {
   return { ...x, normal, n:m.length, motivos:m, situacao:baixa ? 'baixa' : x.vs === 'BALANCED' || (x.vfc && x.vmin) ? 'normal' : null };
 }
 // Corrida de hoje com o corpo cansado: a forte, a longa e o teste viram uma leve de 4 km, ou menos, se o plano já pedia menos.
-export const aliviar = c => c && ['q','g','t'].includes(c.tipo) && c.r !== undefined ? { ...c, n:CORRIDAS.l, r:'leve', km:Math.min(4, c.km), txt:null, meio:null, aliviada:true } : c;
+// A leve e a coringa encurtam para 4 km.
+export const aliviar = c => c && (['q','g','t'].includes(c.tipo) || (['l','x'].includes(c.tipo) && c.km > 4)) ? { ...c, n:c.tipo === 'x' ? c.n : CORRIDAS.l, r:'leve', km:Math.min(4, c.km), txt:null, meio:null, aliviada:true } : c;
 export function refeicao(ref, id, perfil) {
   const l = CARDAPIO[ref] || [], o = l.find(x => x.id === id) || l[0] || { id:'', n:'', i:[], q:{ [perfil]:[] } }, q = o.q[perfil], t = [0,0,0,0];
   const itens = o.i.map((a, k) => { ALIMENTOS[a].v.forEach((x, j) => t[j] += x*q[k]/100); return { a, g:q[k], n:ALIMENTOS[a].n, m:medida(a, q[k]) }; }).filter(x => x.g > 0);

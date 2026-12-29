@@ -1,13 +1,15 @@
 // Estado e telas. As ações ficam em app.js.
-import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, ESTUDOS, BLOCOS, CORRIDAS, REFS_DIA, SEMCONTA, DIAS, PADRAO, aplicar, arrumar, eAntigo, voltas, kmSemana, faixaTxt, nomeTreino, pernaDe, juntar } from './plano.js';
+import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, ESTUDOS, BLOCOS, CORRIDAS, REFS_DIA, SEMCONTA, DIAS, PADRAO, PARTE_CORPO, aplicar, arrumar, eAntigo, voltas, kmSemana, faixaTxt, nomeTreino, pernaDe, juntar } from './plano.js';
 import * as R from './regras.js';
 import { hora, calibrar, SEM_CONTA } from './ajustes.js';
-import { VAZIO, migrar } from './copia.js';
+import { VAZIO, migrar, inteiro } from './copia.js';
 
 // ---------- estado ----------
 // As chaves raia.* são do nome antigo do app. Elas não mudam, para ninguém perder os registros.
 const CHAVE = 'raia.v1';
-const ler = () => { try { return { ...structuredClone(VAZIO), ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return structuredClone(VAZIO); } };
+// Texto que não dá para ler: o app abre vazio, e o original fica guardado à parte antes de qualquer gravação.
+export const ESTRAGADA = 'raia.v1.estragada'; export let ilegivel = null;
+const ler = () => { let cru = null; try { cru = localStorage.getItem(CHAVE); return inteiro(JSON.parse(cru || '{}')); } catch { if (cru) { ilegivel = { cru, guardada:false }; try { localStorage.setItem(ESTRAGADA, cru); ilegivel.guardada = true; } catch {} } return structuredClone(VAZIO); } };
 export const M = { S:migrar(ler(), R.iso(new Date())) };
 aplicar(M.S.cfg);
 // O começo do bloco precisa ficar gravado já na primeira abertura; senão ele andaria junto com os dias.
@@ -18,6 +20,9 @@ try {
   if (cru && (eAntigo(c) || (!c && JSON.parse(cru).prova))) try { localStorage.setItem(ANTIGA, cru); } catch {}
   if (!c?.inicio || eAntigo(c)) localStorage.setItem(CHAVE, JSON.stringify(M.S));
 } catch {}
+export const estragada = () => { try { return localStorage.getItem(ESTRAGADA) || ilegivel?.cru || null; } catch { return ilegivel?.cru || null; } };
+// Outra aba gravou: esta passa a usar os mesmos dados, para não apagar o que a outra registrou.
+export function recarregar() { M.S = migrar(ler(), hoje()); aplicar(M.S.cfg); }
 // Grava ajustes novos e guarda os antigos para desfazer.
 export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, antes:S.cfg }, ...S.hist].slice(0, 15); S.cfg = arrumar(c); aplicar(S.cfg); salvar(); }
 let falhou = 0;
@@ -105,7 +110,7 @@ const hm = m => `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
 function blocoCorpo(a) {
   const z = corpo(); if (!z) return `<section class="bl m"><h2>Sem sono e coração hoje</h2><p>Esses dados vêm da Garmin e ainda não chegaram. Sem eles, siga o plano e alivie se o corpo pedir.</p><button class="lk" data-a="garmin">Buscar na Garmin</button></section>`;
   const c = a.corrida && R.aliviar(a.corrida), porque = z.motivos.length ? maiuscula(z.motivos.length > 1 ? z.motivos.slice(0,-1).join(', ') + ' e ' + z.motivos.at(-1) : z.motivos[0]) + '.' : '';
-  const muda = [c?.aliviada && 'Troquei a corrida de hoje por uma leve.', a.treino && (seriesHoje() < a.semana.v ? 'Tirei uma série de cada exercício da musculação.' : 'Na musculação, use cargas mais leves.')].filter(Boolean).join(' ');
+  const muda = [c?.aliviada && (['l','x'].includes(c.tipo) ? `Encurtei a corrida de hoje para ${R.num(c.km)} km.` : 'Troquei a corrida de hoje por uma leve.'), a.treino && (seriesHoje() < a.semana.v ? 'Tirei uma série de cada exercício da musculação.' : 'Na musculação, use cargas mais leves.')].filter(Boolean).join(' ');
   const [t, x] = z.n === 0 ? ['Corpo pronto para treinar', `${z.sono != null && z.normal && z.situacao ? 'Sono e coração estão dentro do seu normal.' : 'O que chegou do relógio está dentro do normal.'} Siga o plano.`]
     : z.n === 1 ? ['Dá para treinar', `${porque} Um sinal só não muda o treino, mas vá pelo que sentir.`] : z.n === 2 ? ['Hoje vale segurar', `${porque} ${muda}`] : ['Hoje é dia de descansar', `${porque} Troque o treino por uma caminhada.`];
   return `<section class="bl m"><h2>${t}</h2><p>${x}</p><dl class="tres"><div><dt>Sono</dt><dd>${z.sono != null ? hm(z.sono) : 'sem dado'}</dd></div><div><dt>Coração em repouso</dt><dd>${z.fc != null ? `${Math.round(z.fc)} bpm` : 'sem dado'}</dd></div><div><dt>Variação do coração</dt><dd>${z.situacao || (z.vfc != null ? `${Math.round(z.vfc)} ms` : 'sem dado')}</dd></div></dl></section>`;
@@ -124,6 +129,10 @@ function cartaoTreino(d, t) {
   const ok = treinoFeito(d, t), T = TREINOS[t];
   return `<section class="painel az"><div class="tp"><div><p class="qd">${ok ? 'Feito nesta semana' : `Hoje, ${hora(C.horas.treino)}`}</p><h2>${nomeTreino(t)}</h2></div><p class="gig">${minTreino(T)}<span> min</span></p></div><p>${textoTreino(t, d)}</p><button class="bt claro" data-a="vertreino" data-v="${t}">Ver treino</button></section>`;
 }
+// Dor em parte que a corrida força, e quem precisa do médico antes de treinar: o aviso aparece onde a pessoa treina.
+const nota = t => t ? `<div class="m"><div class="nota">${t}</div></div>` : '';
+const avisoDor = () => { const p = C.poupar.filter(k => ['joelho','lombar'].includes(k)); return p.length ? `<strong>Você marcou dor: ${juntar(p.map(k => PARTE_CORPO[k].toLowerCase()))}.</strong> Enquanto doer, troque a corrida forte e a longa por uma leve ou por caminhada. Se a dor aumentar correndo, pare.` : ''; };
+const avisoMedico = () => SEMCONTA ? 'Antes dos 18 anos, na gravidez e na amamentação, confirme os treinos e as corridas com seu médico.' : '';
 function cartaoPare(d, t, c) {
   return `<section class="bl m"><h2>Hoje, só caminhada</h2><p>${juntar([t && `a ${nomeTreino(t).replace('M', 'm')}`, c && 'a corrida'].filter(Boolean)).replace(/^a/, 'A')} ${t && c ? 'ficam' : 'fica'} para outro dia desta semana, se couber. O app conta do mesmo jeito.</p><div class="linkis">${t ? `<button class="lk" data-a="vertreino" data-v="${t}">Ver a ${nomeTreino(t).replace('M', 'm')}</button>` : ''}${c ? `<button class="lk" data-a="vercorrida" data-v="${d}">Ver a corrida</button>` : ''}</div></section>`;
 }
@@ -145,7 +154,7 @@ export function telaHoje() {
   return `<div class="m topo"><h1>${DIAS[dow(d)]}</h1><button class="pil" data-a="garmin">${RELOGIO}Garmin${g ? `, ${g}` : ''}</button></div>
   ${S.sessao ? `<div class="m"><button class="bt" data-a="retomar">Continuar ${nomeTreino(S.sessao.t)}</button></div>` : ''}
   <div class="m bl">${barra(w)}${legenda(w)}${s.w < 1 ? `<p class="peq"><strong>O bloco 1 começa em ${dataCurta(C.inicio)}.</strong> ${s.nota}</p>` : s.w > SEMANAS.length ? `<p class="peq"><strong>Bloco completo.</strong> <button class="lk" data-a="aj" data-v="inicio">Começar outro bloco</button></p>` : ''}</div>
-  ${blocoCorpo(a)}
+  ${blocoCorpo(a)}${nota(avisoMedico())}${c && !okc && !faltaC ? nota(avisoDor()) : ''}
   ${cartoes || `<section class="bl m"><h2>Hoje é descanso</h2><p>Uma caminhada de 30 minutos solta a perna e gasta um pouco mais.</p></section>`}
   ${avisoTroca()}
   <section class="m bl"><h2>Comida de hoje</h2><div class="ls">${sup.length ? lin(sup.every(x => reg.sup[x.id]), 'supl', '', 'Suplementos', sup.map(x => x.n).join(', '), 'cedo') : ''}${REFS_DIA.map(r => { const p = prato(d, r); return [T[r], lin(reg.ref[r], 'ref', r, REF[r], SEMCONTA ? p.n : `${p.n}, ${R.num(p.kcal,0)} kcal`, hora(T[r]))]; }).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('')}</div>
@@ -211,7 +220,7 @@ export function telaTreino() {
   const pares = T.tri.some(x => x.ex.length === 2), dia = C.dias[t];
   return `${voltar()}<section class="painel az"><p class="qd">${dia === null ? 'Sem dia marcado' : `${DIAS[dia]}, ${hora(C.horas.treino)}`}, ${minTreino(T)} min</p><h1>${nomeTreino(t)}</h1><p>${textoTreino(t)}</p>
   <button class="bt claro" data-a="${S.sessao ? 'retomar' : 'comecar'}" data-v="${t}">${S.sessao ? 'Continuar o treino aberto' : 'Começar treino'}</button></section>
-  <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${C.dias[k] === null ? 'sem dia' : CURTO[C.dias[k]]}`, k === t]), 'vertreino')}</div>${avisoTroca()}
+  <div class="m">${segmentos('Treino', L.map(k => [k, L.length > 4 ? k : `${k}, ${C.dias[k] === null ? 'sem dia' : CURTO[C.dias[k]]}`, k === t]), 'vertreino')}</div>${nota(avisoMedico())}${avisoTroca()}
   ${T.tri.map(x => `<section class="m bl"><div class="cab"><h2>${esc(x.n)}</h2><span class="peq">descanso ${descanso(x.desc)}</span></div><div class="ls">${x.ex.map(e => lin(x, e)).join('')}</div></section>`).join('')}
   <div class="m bl"><p class="peq">${AQUECER}</p><p class="peq">${pares ? 'Dois exercícios na mesma seção: faça um, faça o outro e descanse. Aparelho ocupado? Faça um de cada vez. ' : ''}Carga e repetições você marca aqui; o relógio entra com tempo e batimentos.</p>
   <div class="linkis"><button class="lk" data-a="pouco" data-v="${t}">Menos tempo hoje</button><button class="lk" data-a="abrirajuste" data-v="treino">Ajustar treino</button><button class="lk" data-a="aj" data-v="montar">Montar meu treino</button></div></div>`;
@@ -231,7 +240,8 @@ export function telaSessao() {
     const E = EX[e], seg = E.u==='s', feitas = z.log.filter(x => x.t===p.t && x.l===l), faixa = `${faixaTxt(E)} ${seg ? 'segundos' : 'repetições'}${E.uni ? ` por ${E.uni}` : ''}`;
     const hist = feitas.map(x => x.reps ? (x.kg ? `${R.num(x.kg)} × ${x.reps}` : `${x.reps}${seg ? ' s' : ''}`) : 'pulou').join(', ');
     if (l !== p.l) return `<div class="sr">${linha(E.n, hist || faixa)}</div>`;
-    const g = R.sugestao(S.treinos, e), ant = feitas.filter(x => x.reps).at(-1);
+    const g = R.sugestao(S.treinos, e), ant = feitas.filter(x => x.reps && x.ex === e).at(-1); // carga do exercício trocado não vale para o novo
+   
     const kg = z.kg ?? ant?.kg ?? (g.sobe ? g.kg : g.u?.s[p.v]?.kg ?? g.kg) ?? '', reps = z.reps ?? ant?.reps ?? g.reps, pr = seg ? 5 : 1;
     return `<div class="sr vez"><h2>${E.n}</h2><p class="peq">${faixa}${g.u ? `. Última vez: ${g.u.s.map(x => x.kg ? `${R.num(x.kg)} × ${x.reps}` : x.reps).join(', ')}` : ''}</p>${g.sobe && g.kg && !ant ? '<p><strong>Você bateu o topo da faixa. Suba a carga.</strong></p>' : ''}
     ${E.u==='kg' || E.u==='hal' ? `<div class="passo"><button data-a="kg" data-v="-${E.p}" aria-label="Menos ${R.num(E.p)} quilos">−</button><label><input id="ikg" inputmode="decimal" autocomplete="off" value="${kg==='' ? '' : R.num(kg,2)}" placeholder="0" aria-label="Carga em quilos"> ${unidade(E)}</label><button data-a="kg" data-v="${E.p}" aria-label="Mais ${R.num(E.p)} quilos">+</button></div>` : ''}
@@ -265,7 +275,7 @@ export function telaCorrida() {
   const fds = [0,6].includes(C.dias.g), sub = w => w.g?.teste ? (w.l ? `Leve de ${R.num(w.l.km)}, semana de alívio` : 'Semana de alívio') : [w.l && `Leve ${R.num(w.l.km)}`, w.g && `longa ${R.num(w.g.km)}`].filter(Boolean).join(' e ');
   return `${voltar()}${c ? `<section class="painel am"><p class="qd">${d === h ? 'Hoje' : `${DIAS[dow(d)]}, ${dataCurta(d)}`}, ${hora(horaCorrida(c))}</p><div class="tp"><h1>${c.n}</h1><p class="gig">${R.num(c.km)}<span> km</span></p></div>
   ${ok ? `<p><strong>Feita${ok.d === d ? '' : ` em ${dataCurta(ok.d)}`}:</strong> ${feitaTxt(ok)}.</p><button class="bt" data-a="regcorrida" data-v="${ok.d}">Ver registro</button>`
-    : `<p>${comoCorrer(c)}</p><p>Corra com o relógio. Depois, busque na Garmin ou registre à mão.</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}
+    : `<p>${comoCorrer(c)}</p><p>Corra com o relógio. Depois, busque na Garmin ou registre à mão.</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}${nota(avisoMedico())}${nota(avisoDor())}
   <section class="m bl"><h2>Últimas corridas</h2>${S.corridas.length ? `<div class="ls">${S.corridas.slice(ui.todas ? -40 : -4).reverse().map(x => `<button class="ln" data-a="regcorrida" data-v="${x.d}">${linha(nome(x), `${R.ritmo(x.seg/x.km)} por km${x.fc ? `, ${x.fc} bpm` : ''}`)}<em>${R.num(x.km,2)} km</em></button>`).join('')}</div>` : '<p>Nenhuma corrida ainda. A primeira aparece aqui depois de registrar ou buscar na Garmin.</p>'}
   <div class="linkis"><button class="lk" data-a="regcorrida" data-v="">Registrar outra</button>${S.corridas.length > 4 && !ui.todas ? '<button class="lk" data-a="todascorridas">Ver mais</button>' : ''}</div></section>
   <section class="m bl"><h2>Seu bloco de corrida</h2><p>${diasPadrao() ? 'Leve na segunda, forte na quarta e longa no fim de semana.' : `Por semana: ${juntar([C.dias.l !== null && 'uma leve', C.dias.q !== null && 'uma forte', 'uma longa'].filter(Boolean))}.`} O teste do fim acerta seus ritmos para o bloco seguinte.</p>
@@ -320,7 +330,7 @@ export function telaEvolucao() {
   ${SEMCONTA ? '' : `<div class="nota">${c ? `<strong>${t<0 ? `Perdendo ${R.num(-t,2)} kg por semana.` : `Ganhando ${R.num(t,2)} kg por semana.`}</strong> ${c.txt}${novo !== null ? `<br><button class="lk" data-a="calibrar" data-v="${novo}">${novo > C.kcal ? 'Somar' : 'Tirar'} ${Math.abs(novo-C.kcal)} kcal por dia</button>` : ''}` : `${espera ? `A conta da dieta mudou em ${dataCurta(C.perfil.d)}. ` : ''}Com 2 semanas e pelo menos 4 pesagens${espera ? ' novas' : ''}, digo aqui se vale ajustar a comida.`}</div>`}</section>
   ${S.treinos.length ? `<section class="m bl"><h2>Treinos feitos</h2><div class="ls">${S.treinos.slice(-8).reverse().map(x => `<div class="ln">${linha(nomeTreino(x.t), `${dataCurta(x.d)}, ${minutos(x)} min${x.fc ? `, ${x.fc} bpm` : ''}`)}<button class="lk" data-a="apagartreino" data-v="${+x.id}">Apagar</button></div>`).join('')}</div></section>` : ''}
   <section class="m bl"><h2>Seu plano</h2><p>Seus dados, treinos, corridas, comida e horários mudam quando você quiser.</p><button class="bt" data-a="abrirajuste" data-v="rotina">Ajustar plano</button><button class="bt vaz" data-a="iphone">Trazer do app Saúde</button></section>
-  <section class="m bl"><h2>Cópia de segurança</h2><p>Os dados ficam só neste aparelho. ${S.backup ? `Última cópia: ${dataCurta(S.backup)}.` : 'Guarde uma cópia de vez em quando.'}</p><div class="dupla"><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt vaz" data-a="importar">Restaurar</button></div><input type="file" id="arq" accept=".json,application/json" hidden></section>
+  <section class="m bl"><h2>Cópia de segurança</h2><p>Os dados ficam só neste aparelho. ${S.backup ? `Última cópia: ${dataCurta(S.backup)}.` : 'Guarde uma cópia de vez em quando.'}</p><div class="dupla"><button class="bt" data-a="exportar">Salvar cópia</button><button class="bt vaz" data-a="importar">Restaurar</button></div><input type="file" id="arq" accept=".json,application/json" hidden>${estragada() ? '<p class="peq">Guardei à parte registros antigos que não consegui ler.</p><div class="linkis"><button class="lk" data-a="salvarestragada">Salvar em um arquivo</button><button class="lk" data-a="apagarestragada">Apagar</button></div>' : ''}</section>
   <section class="m bl"><h2>Estudos do músculo e da comida</h2><div>${BASE.map(b => `<details><summary>${b.t}</summary><p>${b.d} <a href="${b.u}" target="_blank" rel="noopener">Ver a fonte</a></p></details>`).join('')}</div>
   <p class="peq">Este plano é uma orientação geral e não substitui médico ou nutricionista. Dor no peito, tontura ou falta de ar fora do normal: pare e procure atendimento. Caroço firme ou dolorido atrás do mamilo não é só gordura; mostre a um médico.</p></section>`;
 }

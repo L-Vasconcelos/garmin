@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-11` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
+Estado em 28/12/2026: versão `raia-12` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -27,7 +27,14 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
   - Teste de 5 km em dia de cansaço vira corrida leve também no texto. Com três sinais do corpo, Hoje mostra caminhada no lugar do treino.
   - Uma corrida não apaga outra sem perguntar, e mudar a data não duplica. Apagar corrida e descartar treino pedem confirmação. Toque duplo na sessão não vale. Falha ao gravar não é mais coberta por "Salvo.".
   - Musculação do relógio feita fora do dia do plano entra, com a escolha de qual treino foi, e o que não entra tem motivo.
-- [ ] Faltam 32 pontos menos graves da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
+- [x] `raia-12`, publicada em 28/12/2026 com o sim do usuário. Corrige os pontos da revisão que davam resultado errado:
+  - Texto livre: "de quarta para quinta" move só a sessão daquele dia; dia vetado ("não posso na terça") nunca vira dia de treino; "4,5 km" não é lido como 5 km, e meta não vira tempo atual.
+  - Dois sinais do corpo encurtam também a leve e a coringa para 4 km, como combinado. Montar meu treino em pares respeita o limite de exercícios.
+  - "Menos tempo hoje" nunca aumenta séries. Trocar o exercício não traz a carga do anterior. Treino parado há mais de 6 horas pergunta se continua hoje ou se fica no dia em que começou.
+  - Duas abas não se apagam. Na virada da meia-noite, a tela muda de dia. Registros que não abrem ficam guardados à parte, com aviso.
+  - Aviso de dor na corrida para joelho e lombar, e de confirmação médica para menores, gestantes e quem amamenta.
+  - App Saúde: parada de até 20 minutos não divide a corrida. Teste novo confere os arquivos de tela antes de publicar.
+- [ ] Faltam 15 pontos de uso, privacidade e segurança da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
 - Início do bloco 1 em 04/01/2027 confirmado de novo pelo usuário em 28/12/2026.
 
 Como ficou:

@@ -33,19 +33,21 @@ const METRO = { km:1000, m:1, mi:1609.344, ft:.3048, yd:.9144 };
 const media = l => l.length ? Math.round(l.reduce((a, b) => a+b, 0)/l.length) : null;
 
 // Corridas saem das amostras de distância: trechos seguidos em ritmo de corrida. Caminhada do dia a dia fica de fora.
-const V_MIN = 1.75, PAUSA = 240e3; // 1,75 m/s é cerca de 9:30 por km
+// Paradas de até 20 minutos ficam dentro da mesma corrida; o tempo e os batimentos da parada não contam.
+// Um pedaço precisa ter 900 m; os vizinhos entram a partir de 200 m, para um passo apressado na rua não virar corrida.
+const V_MIN = 1.75, PAUSA = 240e3, JUNTA = 1200e3; // 1,75 m/s é cerca de 9:30 por km
 export function acharCorridas(am) {
   // iPhone e relógio medem o mesmo trecho: cada fonte é analisada sozinha e a mais completa vence.
   const fontes = {}; for (const a of am) (fontes[a.f] ||= []).push(a); const todas = [];
   for (const l of Object.values(fontes)) {
-    l.sort((a, b) => a.i-b.i); let atual = null; const fecha = () => { if (atual) { const m = atual.l.reduce((s, x) => s+x.m, 0); if (m >= 900 && atual.l.length) todas.push({ i:atual.l[0].i, z:atual.l.at(-1).z, m, mov:mover(atual.l) }); } atual = null; };
+    l.sort((a, b) => a.i-b.i); let atual = null; const partes = []; const fecha = () => { if (atual) { const m = atual.l.reduce((s, x) => s+x.m, 0); if (m >= 200 && atual.l.length) { const i = atual.l[0].i, z = atual.l.at(-1).z, x = { i, z, m, mov:mover(atual.l), maior:m, tre:[[i, z]] }, u = partes.at(-1); if (u && x.i - u.z <= JUNTA) Object.assign(u, { z, m:u.m + m, mov:u.mov + x.mov, maior:Math.max(u.maior, m), tre:[...u.tre, [i, z]] }); else partes.push(x); } } atual = null; };
     for (const a of l) {
       const rapido = a.m/((a.z-a.i)/1000) >= V_MIN;
       if (atual && a.i - atual.l.at(-1).z > PAUSA) fecha();
       if (atual) { if (rapido) { atual.l.push(...atual.lento, a); atual.lento = []; } else { atual.lento.push(a); if (a.z - atual.l.at(-1).z > PAUSA) fecha(); } }
       else if (rapido) atual = { l:[a], lento:[] };
     }
-    fecha();
+    fecha(); todas.push(...partes.filter(x => x.maior >= 900));
   }
   todas.sort((a, b) => b.m-a.m); const boas = []; for (const c of todas) if (!boas.some(b => c.i < b.z && c.z > b.i)) boas.push(c);
   return boas.sort((a, b) => a.i-b.i);
@@ -74,7 +76,7 @@ export function lerTexto(txt) {
   const corridas = treinos.filter(t => /corr|run/i.test(t.tipo) && t.m > 900).map(t => ({ i:t.i, z:t.z, m:t.m, mov:Math.round((t.z-t.i)/1000) }));
   for (const c of acharCorridas(am)) if (!corridas.some(x => c.i < x.z && c.z > x.i)) corridas.push(c);
   return { linhas, ruins, fc, forca:treinos.filter(t => /for[cç]a|strength|muscula|funcional/i.test(t.tipo)).map(t => ({ ini:t.i, fim:t.z, fc:media(dentro(t.i, t.z)) })),
-    corridas:corridas.sort((a, b) => a.i-b.i).map(c => { const b = dentro(c.i, c.z); return { d:isoDia(c.i), ini:c.i, km:Math.round(c.m/10)/100, seg:c.mov, fc:media(b), fcmax:b.length ? Math.round(Math.max(...b)) : null }; }) };
+    corridas:corridas.sort((a, b) => a.i-b.i).map(c => { const b = (c.tre || [[c.i, c.z]]).flatMap(([i, z]) => dentro(i, z)); return { d:isoDia(c.i), ini:c.i, km:Math.round(c.m/10)/100, seg:c.mov, fc:media(b), fcmax:b.length ? Math.round(Math.max(...b)) : null }; }) };
 }
 // Batimentos durante os treinos registrados no app.
 export const batimentos = (fc, ini, fim) => { const l = fc.filter(x => x.i >= ini && x.i <= fim).map(x => x.v); return l.length ? { fc:media(l), fcmax:Math.round(Math.max(...l)) } : null; };
