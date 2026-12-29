@@ -105,12 +105,12 @@ export const EXTRAS = {
 };
 export const AQUECER = 'Antes, aqueça de 4 a 5 minutos: 2 minutos de bicicleta ou esteira e uma série leve do primeiro exercício, com metade da carga.';
 
-// Ritmos em segundos por km, a partir dos tempos atuais de 5 km e 10 km.
+// Ritmos de corrida. A faixa de cada um, em segundos por km, sai dos tempos de 5 e 10 km da pessoa (plano.js).
 export const RITMOS = {
-  leve:  { n:'Leve', f:[420,470], d:'Dá para conversar em frases inteiras. Mais lento que seu 10 km atual, de propósito.' },
-  ritmo: { n:'Firme', f:[355,375], d:'Forte e controlado. Você fala só palavras soltas.' },
-  forte: { n:'Forte', f:[325,340], d:'Perto do seu ritmo de 5 km. Termine cada tiro sabendo que faria mais um.' },
-  teste: { n:'Teste', f:[330,340], d:'O ritmo do seu 5 km atual. Comece nele e acelere no último km, se der.' },
+  leve:  { n:'Leve', d:'Dá para conversar em frases inteiras. Mais lento que seu 10 km atual, de propósito.' },
+  ritmo: { n:'Firme', d:'Forte e controlado. Você fala só palavras soltas.' },
+  forte: { n:'Forte', d:'Perto do seu ritmo de 5 km. Termine cada tiro sabendo que faria mais um.' },
+  teste: { n:'Teste', d:'O ritmo do seu 5 km atual. Comece nele e acelere no último km, se der.' },
 };
 // Bloco de 6 semanas. v: séries por exercício · q: forte · l: leve · g: longa · x: coringa, opcional e fora da soma da semana
 const Q = (n, km, r, meio, antes, depois) => ({ n, km, r, meio, antes, depois });

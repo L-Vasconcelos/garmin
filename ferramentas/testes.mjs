@@ -88,7 +88,7 @@ test('perfil da dieta por dia', () => {
 });
 test('números e tempos em português', () => {
   for (const [a, b] of [['84,5',84.5],['84.5',84.5],['1.200,5',1200.5],['',null]]) assert.equal(R.lerNum(a), b);
-  assert.equal(R.ritmo(359.7), '6:00'); assert.equal(R.tempo(4080), '1h08min'); assert.equal(R.tempo(1685), '28min05s');
+  assert.equal(R.ritmo(359.7), '6:00'); assert.equal(R.tempo(3780), '1h03min'); assert.equal(R.tempo(1805), '30min05s');
 });
 test('tendência do peso e conselho', () => {
   const ps = k => [0,4,8,12,16].map(i => ({ d:R.somaDias('2026-12-21', i), kg:85+k*i/7 }));
@@ -157,8 +157,19 @@ test('quarto e quinto dias somam só superiores, sem tocar em A, B, C nem nas co
 });
 test('ritmos vêm do tempo e limites são recusados', () => {
   const f = c => N.montar(c).RITMOS.leve.f[0]; assert.ok(f(faz(op('marca', { cinco:1500, dez:3200 })).c) < f(base()));
-  const M = N.montar(base()).RITMOS; assert.deepEqual([M.leve.f, M.ritmo.f, M.forte.f], [[420,470],[355,375],[325,340]], 'ritmos aprovados');
-  recusa('marca', { cinco:1680, dez:3000 }, /mais rápido/); assert.throws(() => faz([op('dieta', { plano:'apertada' }), op('calorias', { delta:-400 })]), /1\.700/); recusa('proteina', { gramas:20 }, /110/); recusa('volume_corrida', { porcento:150 }, /60% a 120%/);
+  const M = N.montar(base()).RITMOS; assert.deepEqual([M.leve.f, M.ritmo.f, M.forte.f, M.teste.f], [[450,505],[380,400],[350,365],[355,365]], 'ritmos do tempo de exemplo');
+  recusa('marca', { cinco:1800, dez:3500 }, /mais rápido/); assert.throws(() => faz([op('dieta', { plano:'apertada' }), op('calorias', { delta:-400 })]), /1\.700/); recusa('proteina', { gramas:20 }, /110/); recusa('volume_corrida', { porcento:150 }, /60% a 120%/);
+});
+// O padrão é um exemplo: quem salvou o seu tempo não pode perder, e o exemplo não pode virar tempo de ninguém.
+test('tempos de 5 e 10 km: o que a pessoa salvou fica, também ao voltar ao original', () => {
+  const meu = faz([op('marca', { cinco:1500, dez:3300 }), op('volume_corrida', { porcento:80 })]).c; assert.deepEqual([meu.marca, meu.volume], [{ 5:1500, 10:3300 }, 80]); assert.deepEqual(N.arrumar(JSON.parse(JSON.stringify(meu))).marca, meu.marca);
+  for (const parte of ['corrida','tudo']) { const c = faz(op('original', { parte }), meu).c; assert.deepEqual([c.marca, c.volume], [meu.marca, 100], parte); }
+  assert.deepEqual([N.semTempos(base()), N.semTempos(meu), N.semTempos(faz(op('marca', { cinco:1500 })).c)], [true, false, false]);
+  assert.deepEqual([A.entender('corri 5 km em 26:30', base())[0].p, A.entender('corri 5 km em 24:30', meu)[0].p], [{ cinco:1590 }, { cinco:1470, dez:3300 }]);
+  // Quem corre exatamente o tempo do exemplo também precisa conseguir salvar.
+  for (const p of [{ cinco:1800 }, { cinco:1800, dez:3780 }]) { const r = A.propor(base(), [op('marca', p)], HOJE); assert.deepEqual(r.mudou.map(x => [x.onde, x.de]), [['Seus tempos', 'de exemplo']]); assert.equal(N.semTempos(r.c), false); }
+  assert.deepEqual(A.propor(meu, [op('marca', { cinco:1500, dez:3420 })], HOJE).mudou, [{ onde:'Seus tempos', de:'5 km em 25min, 10 km em 55min', para:'5 km em 25min, 10 km em 57min' }]);
+  assert.deepEqual(N.arrumar({ marca:{} }).marca, N.PADRAO.marca); assert.ok(Object.values(B.RITMOS).every(r => !r.f), 'a faixa só sai do tempo da pessoa'); assert.ok(Object.values(N.montar(meu).RITMOS).every(r => r.f.length === 2 && r.f[0] < r.f[1]));
 });
 test('adiar ou recomeçar o bloco cai sempre em uma segunda', () => {
   const em = (data, h = HOJE) => A.propor(base(), [op('inicio', { data })], h).c.inicio;
@@ -193,7 +204,7 @@ test('ajustes estragados viram ajustes válidos', () => {
 test('desfazer e voltar ao original', () => { const c = faz([op('foco', { grupo:'peito' }), op('tempo', { minutos:30 }), op('refeicoes', { quantas:3 }), op('volume_corrida', { porcento:80 })]).c; assert.deepEqual(A.comparar(base(), faz(op('original', { parte:'tudo' }), c).c), []); });
 test('pedidos em texto livre', () => {
   const e = (t, c) => A.entender(t, c || base());
-  for (const [t, o, p] of [['troca agachamento livre por leg press','trocar_exercicio',{ treino:'C', sai:'agacho', entra:'leg' }],['estou com dor no joelho','poupar',{ partes:['joelho'] }],['só tenho 30 minutos','tempo',{ minutos:30 }],['passar a corrida longa para domingo','mover',{ item:'g', dia:0 }],['passar o longão para domingo','mover',{ item:'g', dia:0 }],['mudar a corrida forte para quinta','mover',{ item:'q', dia:4 }],['passar a musculação C para sexta','mover',{ item:'C', dia:5 }],['quero treinar segunda, quarta e sexta','semana',{ forca:[1,3,5] }],['começar o bloco em 11 de janeiro de 2027','inicio',{ data:'2027-01-11' }],['corri 5 km em 26:30','marca',{ cinco:1590, dez:4080 }],['não gosto de atum','nao_como',{ alimentos:['atum'] }],['quero foco no peito','foco',{ grupo:'peito' }],['só tenho halteres','equipamento',{ modo:'halteres' }],['3 refeições por dia','refeicoes',{ quantas:3 }]]) { const r = e(t); assert.equal(r[0]?.op, o, t); assert.deepEqual(r[0].p, p, t); faz(r); }
+  for (const [t, o, p] of [['troca agachamento livre por leg press','trocar_exercicio',{ treino:'C', sai:'agacho', entra:'leg' }],['estou com dor no joelho','poupar',{ partes:['joelho'] }],['só tenho 30 minutos','tempo',{ minutos:30 }],['passar a corrida longa para domingo','mover',{ item:'g', dia:0 }],['passar o longão para domingo','mover',{ item:'g', dia:0 }],['mudar a corrida forte para quinta','mover',{ item:'q', dia:4 }],['passar a musculação C para sexta','mover',{ item:'C', dia:5 }],['quero treinar segunda, quarta e sexta','semana',{ forca:[1,3,5] }],['começar o bloco em 11 de janeiro de 2027','inicio',{ data:'2027-01-11' }],['corri 5 km em 26:30','marca',{ cinco:1590 }],['não gosto de atum','nao_como',{ alimentos:['atum'] }],['quero foco no peito','foco',{ grupo:'peito' }],['só tenho halteres','equipamento',{ modo:'halteres' }],['3 refeições por dia','refeicoes',{ quantas:3 }]]) { const r = e(t); assert.equal(r[0]?.op, o, t); assert.deepEqual(r[0].p, p, t); faz(r); }
   assert.deepEqual(e('o joelho melhorou', N.arrumar({ poupar:['joelho','ombro'] }))[0].p, { partes:['ombro'] }); assert.deepEqual(e('bom dia'), []);
 });
 test('texto livre: mais dias de musculação somam aos atuais, sem mexer em perna nem corrida', () => {
@@ -264,7 +275,7 @@ test('texto livre: "de quarta para quinta" move só o que está no dia, e dia ve
 test('texto livre: distância com vírgula, meta e tempo de prova não se confundem', () => {
   const e = t => A.entender(t, base())[0], m = t => { const o = e(t); return o?.op === 'marca' ? o.p : null; };
   for (const t of ['corri 4,5 km em 32 min', 'fiz 7,5 km em 48 min', 'corri 15 km em 90 min', 'quero fechar os 10 km em 50 min', 'minha meta é 5 km em 25 min', 'vou correr 5 km em 25 min']) assert.equal(m(t), null, t);
-  assert.equal(m('meu tempo nos 5k é 26 minutos').cinco, 1560); assert.equal(m('5 km em 26 minutos e 30, foi meu tempo').cinco, 1590); assert.equal(m('corri 5 km em 26:30').cinco, 1590); assert.equal(m('fiz 5 km em 26 min 30').cinco, 1590); assert.equal(m('corri 10 km em 1h05').dez, 3900); assert.equal(m('corri 10 km em 1h').dez, 3600); assert.equal(m('corri 10 km em 1h e 10 min').dez, 4200); assert.equal(m('fiz 10 km em 1 hora e 5').dez, 3900); assert.equal(m('corri 10 km em 1h e 5 km em 28 min').dez, 3600); assert.equal(m('quero atualizar meu tempo dos 5 km para 25:00').cinco, 1500); assert.equal(m('corri 5 km em 26 min e 10 km em 58 min').cinco, 1560); assert.equal(m('quero atualizar: corri 5 km em 25:00').cinco, 1500);
+  assert.equal(m('meu tempo nos 5k é 26 minutos').cinco, 1560); assert.equal(m('5 km em 26 minutos e 30, foi meu tempo').cinco, 1590); assert.equal(m('corri 5 km em 26:30').cinco, 1590); assert.equal(m('fiz 5 km em 26 min 30').cinco, 1590); assert.equal(m('corri 10 km em 1h05').dez, 3900); assert.equal(m('corri 10 km em 1h').dez, 3600); assert.equal(m('corri 10 km em 1h e 10 min').dez, 4200); assert.equal(m('fiz 10 km em 1 hora e 5').dez, 3900); assert.equal(m('corri 10 km em 1h e 5 km em 27 min').dez, 3600); assert.equal(m('quero atualizar meu tempo dos 5 km para 25:00').cinco, 1500); assert.equal(m('corri 5 km em 26 min e 10 km em 58 min').cinco, 1560); assert.equal(m('quero atualizar: corri 5 km em 25:00').cinco, 1500);
   assert.deepEqual(e('só tenho 30 minutos'), { op:'tempo', p:{ minutos:30 } });
 });
 test('texto livre: comida e equipamento não caem na regra errada', () => {
@@ -416,6 +427,7 @@ test('assistente: peso, altura, idade e o que se calcula com eles não vão para
   // Corte que o próprio app limitou ao mínimo da pessoa: o número saiu do corpo, então vai só o sentido.
   const dieta = k => contexto({ ...comPf(gente[0]).c, kcal:k }, { hoje:HOJE }).split('\n').find(l => l.startsWith('Dieta')); assert.match(dieta(-130), /perfil preenchido, com corte de calorias\./); assert.match(dieta(-150), /ajuste de -150 kcal por dia/); assert.ok(!/130/.test(dieta(-130)));
   assert.deepEqual(['1.850, 2.050, 2.190 kcal', 'Use de 110 a 220 g de proteína.', 'mais 100 kcal e 150 g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso'].map(semMetas), ['[oculto] kcal', 'Use de [oculto] g de proteína.', 'mais [oculto] kcal e [oculto] g de proteína', 'sobe de 2,5 em 2,5 kg', '3 séries, 60 s de descanso']);
+  assert.match(contexto(base(), { hoje:HOJE }), /a pessoa ainda não informou, e os ritmos são de exemplo\. Volume/); assert.match(contexto({ ...base(), marca:{ 5:1500 } }, { hoje:HOJE }), /Tempos atuais em segundos: \{"5":1500\}\. Volume/);
   assert.match(contexto(comPf(gente[0]).c, { hoje:HOJE }), /Dieta: ideal, perfil preenchido, sem ajuste de calorias\. Refeições: 4/);
 });
 // As telas não rodam aqui, porque dependem do navegador. Este teste pega erro de escrita e nome importado que não existe.

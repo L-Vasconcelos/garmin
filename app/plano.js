@@ -6,7 +6,7 @@ import { PARTES, GRUPOS, GRUPO, LIMITE, porcao, soma } from './porcoes.js';
 import { lerPerfil, semConta, semCorte, metas, planos, piso, faixaProt, limites } from './perfil.js';
 
 export const PADRAO = {
-  inicio:null, marca:{ 5:1680, 10:4080 }, volume:100,
+  inicio:null, marca:{ 5:1800, 10:3781 }, volume:100, // marca: tempos de exemplo, em segundos. O 3781, quebrado, não coincide com o de ninguém
   dias:{ A:1, B:2, C:4, D:null, E:null, F:null, l:1, q:3, x:5, g:6 },
   prog:null, tempo:null, foco:null, poupar:[], equip:'completa', slots:{}, faixa:{}, desc:{}, ex:{},
   perfil:null, plano:'ideal', kcal:0, prot:null, refs:4, fora:[], itens:{}, alim:{}, pratos:{}, sup:{ fora:[], meus:{} },
@@ -141,6 +141,8 @@ export function previsao(km, marca) {
   for (let i = 0; i < 50; i++) { const m = (a+b)/2; if (vdot(km, m) > alvo) a = m; else b = m; }
   return a;
 }
+// Ninguém colocou tempo ainda: os ritmos saem do exemplo, e as telas avisam.
+export const semTempos = c => JSON.stringify(c.marca) === JSON.stringify(PADRAO.marca);
 const r5 = x => Math.round(x/5)*5;
 function montarRitmos(c) {
   const p = previsao(5, c.marca)/5;

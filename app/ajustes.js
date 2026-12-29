@@ -168,8 +168,8 @@ export const OPS = {
     c.prog = { obj:x.objetivo, nivel:x.nivel, estilo, min, d:hoje, T:g.T }; c.slots = {}; c.desc = {}; c.tempo = null; c.faixa = faixas(x.objetivo, g.T);
     c.dias = organizar(a, b, Object.keys(g.T), g.perna, c.dias.x !== null);
   } },
-  original: { d:'Volta ao plano original. "tudo" não apaga treinos, corridas nem peso registrados.', p:{ parte:['treino','corrida','comida','tudo'] }, f(c, { parte }) {
-    const K = { treino:['prog','tempo','foco','poupar','equip','slots','faixa','desc'], corrida:['marca','volume'], comida:['kcal','prot','refs','fora','itens','sup'] }; K.tudo = [...K.treino, ...K.corrida, ...K.comida, 'dias', 'horas', 'plano'];
+  original: { d:'Volta ao plano original. "tudo" não apaga treinos, corridas nem peso registrados, nem os tempos de 5 e 10 km.', p:{ parte:['treino','corrida','comida','tudo'] }, f(c, { parte }) {
+    const K = { treino:['prog','tempo','foco','poupar','equip','slots','faixa','desc'], corrida:['volume'], comida:['kcal','prot','refs','fora','itens','sup'] }; K.tudo = [...K.treino, ...K.corrida, ...K.comida, 'dias', 'horas', 'plano'];
     if (!K[parte]) nao('Escolha o que voltar ao original.');
     // O treino montado tem os próprios dias. Ao sair dele, a musculação volta para os dias do plano.
     if (c.prog && K[parte].includes('prog')) for (const t of LETRAS) c.dias[t] = P.PADRAO.dias[t];
@@ -211,6 +211,8 @@ export function comparar(a, b) {
   for (const k in B.EX) A.EX[k] ? (noPlano.has(k) || minha(k)) && add(A.EX[k].n, f(A.EX[k]), f(B.EX[k])) : add('Exercício novo', 'não existia', B.EX[k].n);
   for (const d of [1,2,3,4,5,6,0]) add(DIAS[d], semanaTexto(a, d), semanaTexto(b, d));
   add('Início do bloco', dataBR(a.inicio), dataBR(b.inicio));
+  // O tempo aparece mesmo quando os ritmos dão iguais; sem isso, a prévia diria que nada mudou e ele não seria salvo.
+  const tempos = c => P.semTempos(c) ? 'de exemplo' : [5,10].filter(k => c.marca[k]).map(k => `${k} km em ${relogio(c.marca[k])}`).join(', '); add('Seus tempos', tempos(a), tempos(b));
   for (const k in A.RITMOS) add(`Ritmo ${A.RITMOS[k].n.toLowerCase()}, por km`, A.RITMOS[k].f.map(ritmo).join(' a '), B.RITMOS[k].f.map(ritmo).join(' a '));
   const fx = X => { const l = X.SEMANAS.map(P.kmSemana); return `${num(Math.min(...l))} a ${num(Math.max(...l))} km`; }; add('Corrida por semana', fx(A), fx(B));
   add('Seus dados', perfilTexto(a.perfil), perfilTexto(b.perfil)); add('Dieta', A.PLANOS[a.plano].n, B.PLANOS[b.plano].n);
@@ -399,7 +401,7 @@ export function entender(texto, c, pesos = []) {
   // "4,5 km" não é 5 km, e meta não é tempo atual.
   const meta = /quero|queria|meta|objetivo|sonho|pretendo|gostaria|vou (correr|fazer|fechar)/.test(t) && !/corri|fiz|fechei|completei|terminei|atualiz|registr|meu tempo|tempo atual/.test(t);
   if (!meta && (m = /(?:^|[^\d,.])(5|10) ?(km|k)\b.*?(?:(\d) ?h(?:oras?)? ?(?:e )?(?:(\d{1,2})(?!\d| ?k))?|(\d{2}) ?(?:min(?:utos?)?|:) ?(?:e )?(?:(\d{2})(?! ?k))?)/.exec(t)) && /tempo|corri|fiz|marca|fech|complet|termin/.test(t)) {
-    const s = m[3] ? m[3]*3600 + (+m[4] || 0)*60 : m[5]*60 + (+m[6] || 0), p = { cinco:c.marca[5], dez:c.marca[10] }; p[m[1] === '5' ? 'cinco' : 'dez'] = s; if (p.cinco && p.dez && p.dez < p.cinco*2) delete p[m[1] === '5' ? 'dez' : 'cinco']; return [{ op:'marca', p }];
+    const s = m[3] ? m[3]*3600 + (+m[4] || 0)*60 : m[5]*60 + (+m[6] || 0), p = P.semTempos(c) ? {} : { cinco:c.marca[5], dez:c.marca[10] }; p[m[1] === '5' ? 'cinco' : 'dez'] = s; if (p.cinco && p.dez && p.dez < p.cinco*2) delete p[m[1] === '5' ? 'dez' : 'cinco']; return [{ op:'marca', p }];
   }
   if (/bloco|recomec/.test(t) && (m = /\b(\d{1,2}) ?(?:\/|de )? ?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*(?: de (\d{4}))?/.exec(t))) { const mm = MESES.indexOf(m[2]) + 1, h = new Date(), an = m[3] || (new Date(h.getFullYear(), mm-1, +m[1]+40) < h ? h.getFullYear()+1 : h.getFullYear()); return [{ op:'inicio', p:{ data:`${an}-${String(mm).padStart(2,'0')}-${m[1].padStart(2,'0')}` } }]; }
   if ((m = /\b(3|tres|4|quatro) refeic/.exec(t))) return [{ op:'refeicoes', p:{ quantas:/3|tres/.test(m[1]) ? 3 : 4 } }];
