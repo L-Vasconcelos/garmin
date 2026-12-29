@@ -1,5 +1,5 @@
-// Dados do Garmin Connect. A API pessoal da Garmin recusa chamadas do navegador, então quem busca é o app Atalhos do iPhone:
-// ele guarda a chave, faz as chamadas e copia as respostas; a pessoa cola aqui. O app nunca vê a chave.
+// Dados do Garmin Connect. A API pessoal da Garmin recusa chamadas do navegador, então quem pergunta a ela é a ponte (ponte/api/buscar.js),
+// que só repassa. Quem não ligou a chave ainda pode colar o que o app Atalhos do iPhone buscou.
 // Os nomes dos campos vêm da documentação oficial, lida em 28/12/2026
 // (https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). As atividades já foram lidas com uma chave de verdade; sono e coração, ainda não.
 const MES = { jan:0, fev:1, feb:1, mar:2, abr:3, apr:3, mai:4, may:4, jun:5, jul:6, ago:7, aug:7, set:8, sep:8, out:9, oct:9, nov:10, dez:11, dec:11 };
@@ -74,6 +74,23 @@ export function lerGarmin(txt) {
     // Respostas de erro vêm no lugar dos dados. Os textos mais comuns são de chave vencida ou limite de uso.
     erro:/\b40[13]\b|unauthorized|forbidden|expired|invalid.{0,12}(token|key)/i.test(txt) ? 'chave' : /\b429\b|too many/i.test(txt) ? 'limite' : null };
 }
+
+// ---------- busca pela ponte ----------
+export const PONTE = 'https://ponte-treino-hibrido.vercel.app/api/buscar';
+export const HORA = 36e5;
+export const chaveCerta = x => /^[\x21-\x7e]{8,8000}$/.test(x);
+async function perguntar(corpo) {
+  let r; try { r = await fetch(PONTE, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(corpo), cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(35000) }); } catch { return { erro:'rede' }; }
+  const x = await r.json().catch(() => null); if (r.ok && Array.isArray(x?.atividades)) return x;
+  return { acesso:x?.acesso, erro:['chave','acesso','limite','barrada'].includes(x?.erro) ? x.erro : 'garmin' };
+}
+// liga: { chave, acesso, vence }. O acesso vale 24 horas; enquanto vale, a chave nem sai do aparelho.
+// Devolve { atividades } ou { erro }: chave, limite, barrada, garmin ou rede. Vem com acesso quando ele é novo.
+export async function buscar(liga, desde) {
+  const vale = liga.acesso && liga.vence > Date.now(), r = await perguntar(vale ? { acesso:liga.acesso, desde } : { chave:liga.chave, desde });
+  return vale && r.erro === 'acesso' ? perguntar({ chave:liga.chave, desde }) : r;
+}
+
 // Junta os sinais novos com os guardados: o que chegou agora vale mais, e ficam os últimos 60 dias.
 export function juntarSinais(velhos, novos) {
   const m = new Map((velhos || []).map(x => [x.d, x])); for (const x of novos) m.set(x.d, { ...m.get(x.d), ...x });
@@ -81,16 +98,41 @@ export function juntarSinais(velhos, novos) {
 }
 
 // ---------- juntar com o que já está no app ----------
+// tirados: trechos de horário em que a pessoa já decidiu, para a busca automática respeitar: [tipo, início, fim].
+// c e t: corrida e treino que ela apagou, corrigiu ou não quis. Não voltam. c? e t?: o que mais houver no dia em que ela apagou algo. Só entra com o sim dela.
+const fimDe = x => x.fim ?? x.ini + x.seg*1000;
+export const tirou = (S, tipo, x) => (S.tirados || []).some(([k, a, b]) => k === tipo && x.ini < b && fimDe(x) > a);
+export function tirar(S, tipo, x) { if (x?.ini && !(S.tirados || []).some(([k, a, b]) => k === tipo && a <= x.ini && b >= fimDe(x))) S.tirados = [...(S.tirados || []).filter(([,, b]) => b > Date.now() - 45*864e5), [tipo, x.ini, fimDe(x)]].slice(-60); }
+// O dia todo até agora: o que ela fizer depois volta a contar.
+export const ateAgora = d => { const ini = new Date(d+'T00:00').getTime(); return { ini, fim:Math.min(Date.now(), ini + 864e5) }; };
+// Depois de "Apagar sono e coração", o que é de antes não volta em outra busca.
+export function semLimpos(lido, limpo) {
+  if (!limpo) return lido; const f = x => x.ini < limpo ? { ...x, fc:null, fcmax:null } : x, d = isoDia(limpo);
+  return { ...lido, corridas:lido.corridas.map(f), forca:lido.forca.map(f), sinais:lido.sinais.filter(z => z.d > d) };
+}
 // letraDoDia recebe o dia e os treinos que já vão entrar. fora: treinos de força que não entram, com o motivo.
 // Devolve o que entra de novo. Corridas do mesmo dia: fica a mais longa. Nada digitado por você é trocado sem marcar.
-export function cruzar(lido, S, letraDoDia) {
-  const novas = new Map(); for (const c of lido.corridas) { const x = novas.get(c.d); if (!x || c.km > x.km) novas.set(c.d, c); }
-  const corridas = [...novas.values()].map(c => { const ja = S.corridas.find(x => x.d === c.d), igual = ja && Math.abs(ja.km-c.km) < .05 && Math.abs(ja.seg-c.seg) < 15 && (ja.fc || null) === (c.fc || null); return { ...c, ja, igual, marcar:!ja || !!ja.ini }; }).filter(c => !c.igual);
+// todas: traz também o que a pessoa já tirou, desmarcado. Sem isso, essas atividades nem contam. pede: só entra com o sim dela, e também vem desmarcado.
+export function cruzar(lido, S, letraDoDia, todas = true) {
+  const ver = (l, k) => (l || []).map(x => ({ ...x, tirada:tirou(S, k, x), pede:tirou(S, k+'?', x) })).filter(x => todas || !x.tirada), forca = ver(lido.forca, 't'), z = S.sessao;
+  const novas = new Map(); for (const c of ver(lido.corridas, 'c')) { const x = novas.get(c.d); if (!x || c.km > x.km) novas.set(c.d, c); }
+  const corridas = [...novas.values()].map(c => { const ja = S.corridas.find(x => x.d === c.d), igual = ja && Math.abs(ja.km-c.km) < .05 && Math.abs(ja.seg-c.seg) < 15 && (ja.fc || null) === (c.fc || null); return { ...c, ja, igual, marcar:!c.tirada && !c.pede && (!ja || !!ja.ini) }; }).filter(c => !c.igual);
   const treinos = [], vistos = new Set(), fora = [];
-  for (const t of S.treinos) { const w = lido.forca?.find(f => f.d === t.d || (f.ini < t.fim && f.fim > t.ini)), fc = w?.fc; if (w) vistos.add(w); if (fc && fc !== t.fc) treinos.push({ id:t.id, d:t.d, t:t.t, fc, fcmax:w?.fcmax || null, novo:false }); }
-  for (const w of lido.forca || []) { const d = w.d || isoDia(w.ini); if (vistos.has(w) || S.treinos.some(t => t.d === d)) continue; if (w.fim-w.ini <= 10*6e4) { fora.push({ d, por:'curto' }); continue; } if (treinos.some(t => t.novo && t.d === d)) { fora.push({ d, por:'dia' }); continue; }
-    const l = letraDoDia(d, treinos.filter(t => t.novo)); if (!l) fora.push({ d, por:'semana' }); else treinos.push({ id:w.ini, d, t:l, ini:w.ini, fim:w.fim, fc:w.fc || null, fcmax:w.fcmax || null, novo:true }); }
+  // Duas atividades no mesmo dia, como um começo falso no relógio: vale a que passa mais tempo junto do treino.
+  const junto = (f, t) => Math.max(0, Math.min(f.fim, t.fim) - Math.max(f.ini, t.ini));
+  for (const t of S.treinos) { const w = forca.filter(f => f.d === t.d || junto(f, t)).sort((a, b) => junto(b, t) - junto(a, t))[0], fc = w?.fc; if (w) vistos.add(w); if (fc && fc !== t.fc) treinos.push({ id:t.id, d:t.d, t:t.t, ini:w.ini, fim:w.fim, fc, fcmax:w.fcmax || null, tirada:w.tirada, novo:false }); }
+  // Com o treino aberto no app, a atividade do relógio é a mesma: espera ele terminar, para não virar dois.
+  const aberto = w => z && (w.d === isoDia(z.ini) || (w.ini < (z.ult || z.ini) && w.fim > z.ini));
+  for (const w of forca) { const d = w.d || isoDia(w.ini); if (vistos.has(w) || S.treinos.some(t => t.d === d)) continue; if (aberto(w)) { fora.push({ d, por:'aberto' }); continue; } if (w.fim-w.ini <= 10*6e4) { fora.push({ d, por:'curto' }); continue; } if (treinos.some(t => t.novo && t.d === d)) { fora.push({ d, por:'dia' }); continue; }
+    const l = letraDoDia(d, treinos.filter(t => t.novo)); if (!l) fora.push({ d, por:'semana' }); else treinos.push({ id:w.ini, d, t:l, ini:w.ini, fim:w.fim, fc:w.fc || null, fcmax:w.fcmax || null, tirada:w.tirada, pede:w.pede, novo:true }); }
   return { corridas:corridas.sort((a, b) => a.d < b.d ? 1 : -1), treinos:treinos.sort((a, b) => a.d < b.d ? 1 : -1), fora };
+}
+// Na busca automática ninguém confere antes. Entra sozinho o que não troca nada escrito pela pessoa e o treino feito no dia do plano (certo diz qual é).
+// O resto espera por ela, e também o que começou antes de ela ligar a Garmin (desde). Corrida que já veio do relógio só é trocada pela mesma, corrigida lá,
+// ou por uma mais longa do mesmo dia.
+export function separar(r, certo, desde = 0) {
+  const so = f => ({ corridas:r.corridas.filter(c => f(c.ini >= desde && !c.pede && (!c.ja || !!c.ja.ini))), treinos:r.treinos.filter(t => f(t.ini >= desde && (!t.novo || (!t.pede && certo(t))))) }), entra = so(x => x), duvida = so(x => !x);
+  entra.corridas = entra.corridas.filter(c => !c.ja || c.ja.ini === c.ini || c.km > c.ja.km); return { entra, duvida };
 }
 // Melhor 5 km e 10 km das últimas 10 semanas, para sugerir ritmos novos. Só corridas até 15% mais longas que a distância.
 export function marcas(corridas, hoje) {

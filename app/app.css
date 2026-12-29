@@ -37,7 +37,7 @@ small{font-size:14px;line-height:1.4}
 .volta svg{width:20px;height:20px;margin-right:6px}
 .linkis{display:flex;gap:4px 20px;flex-wrap:wrap}
 .dupla{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.pil{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--tinta);border-radius:22px;font-size:14px;font-weight:650;white-space:nowrap}.pil svg{width:16px;height:16px}
+.pil{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--tinta);border-radius:22px;font-size:14px;font-weight:650;white-space:nowrap}.pil svg{flex:none;width:16px;height:16px}
 .seg{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border:1.5px solid var(--tinta);border-radius:10px;overflow:hidden}
 .seg button{min-height:46px;font-size:15px;font-weight:700;text-align:center;white-space:nowrap}
 .seg [aria-pressed=true]{background:var(--tinta);color:#fff}.seg :focus-visible{outline-offset:-5px;outline-color:currentColor}
@@ -155,6 +155,7 @@ body.azul,html:has(body.azul){background:var(--azul)}
 .campo select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%2312181C' stroke-width='2.4'%3E%3Cpath d='M2 2l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:38px;font-size:17px}
 textarea{font:inherit;font-size:17px;color:var(--tinta);width:100%;border:1.5px solid var(--tinta);border-radius:10px;background:#fff;padding:10px 12px;resize:vertical;line-height:1.35}
 textarea::placeholder{color:#66717A}
+.campo .oculta{-webkit-text-security:disc}
 .fo{display:grid;gap:14px}.fo fieldset{border:0;padding:0;margin:0}.fo legend{font-weight:600;font-size:15px;padding:0;margin-bottom:7px}
 .mq{display:flex;flex-wrap:wrap;gap:8px}
 .mq label{position:relative;cursor:pointer}.mq input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
@@ -169,16 +170,11 @@ form:not(:has([name=sexo][value=f]:checked)) .gest{display:none}
 .ser{display:grid;grid-template-columns:118px 1fr 34px;gap:12px;align-items:center;min-height:36px;font-size:15px}
 .ser i{height:10px;border-radius:5px;background:linear-gradient(var(--azul),var(--azul)) left/calc(var(--v)*100%) 100% no-repeat var(--fio)}.ser b{text-align:right}
 
-/* prévia, passos e folha */
+/* prévia e folha */
 .muda{list-style:none;margin:0;padding:0}.muda li{padding:10px 0;border-top:1px solid var(--fio)}
 .muda small{color:var(--tinta-2)}.muda span{display:block}.muda s{color:var(--tinta-2);margin-right:.5em}.muda b{font-weight:700}
 .cuidado{background:#FFF0C4;border-radius:10px;padding:14px 16px;display:grid;gap:8px}
 .simples{margin:0;padding-left:1.2em}.simples li{padding:3px 0}
-.passos{list-style:none;counter-reset:p;margin:0;padding:0}
-.passos li{counter-increment:p;border-top:1px solid var(--fio);padding:14px 0 14px 40px;position:relative}
-.passos li::before{content:counter(p);position:absolute;left:0;top:10px;font-size:24px;font-weight:850}
-.passos p{margin-top:4px}.passos code,.amostra{display:block;background:#fff;border-radius:8px;padding:8px 10px;margin:8px 0;font:600 13px/1.7 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
-.passos .var{display:inline-block;line-height:1.35;background:var(--tinta);color:#fff;border-radius:6px;padding:1px 6px;font:650 13px Archivo,system-ui,sans-serif}.amostra{background:var(--fundo);margin:0}
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:88dvh;background:#fff;color:var(--tinta);border-radius:16px 16px 0 0;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:rgb(18 24 28/.6)}
 html:has(dialog[open]){overflow:hidden}
@@ -196,4 +192,4 @@ dialog #aviso{bottom:auto;top:calc(var(--topo) + 14px)}
 #aviso.on{padding:14px 16px;max-height:200px;opacity:1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-height:700px){.passo button{height:48px}.passo input{height:46px;font-size:30px}.sr.vez h2{font-size:22px}.sessao{gap:10px}.rel{font-size:92px}}
-@media(max-width:350px){h1{font-size:29px}.an{width:32px}.gig{font-size:36px}}
+@media(max-width:350px){h1{font-size:29px}.pil{gap:6px;padding:0 10px;font-size:13px}.an{width:32px}.gig{font-size:36px}}

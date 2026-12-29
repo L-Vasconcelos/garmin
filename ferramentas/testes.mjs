@@ -11,6 +11,7 @@ import FRASES from './frases.mjs';
 import * as F from '../app/perfil.js';
 import * as G from '../app/garmin.js';
 import * as K from '../app/copia.js';
+import * as P from '../ponte/api/buscar.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const { EX, TREINOS, SEMANAS, CARDAPIO, METAS } = N;
@@ -336,10 +337,11 @@ test('importar não duplica nem troca o que você digitou sem marcar', () => {
 });
 
 // As telas não rodam aqui, porque dependem do navegador. Este teste pega erro de escrita e nome importado que não existe.
+// O texto vai pela entrada, com o tipo dito: em arquivo solto, o node --check deixa passar erro de escrita em módulo.
 test('arquivos das telas: sem erro de escrita e com tudo o que importam', () => {
   const pasta = new URL('../app/', import.meta.url), nomes = readdirSync(pasta).filter(f => f.endsWith('.js')), txt = Object.fromEntries(nomes.map(f => [f, readFileSync(new URL(f, pasta), 'utf8')]));
   const exporta = f => new Set([...txt[f].matchAll(/^export (?:async )?(?:const|let|function|class) ([^=;(\n]+?)(?=\s*(?:=|\(|\{|extends|;|$))/gm)].flatMap(m => m[1].split(',')).concat([...txt[f].matchAll(/export (?:const|let) [^\n]*?; ?export (?:const|let) (\w+)/g)].map(m => m[1]), [...txt[f].matchAll(/export \{([^}]+)\}/g)].flatMap(m => m[1].split(',').map(x => x.trim().split(' as ').at(-1)))).map(x => x.trim()));
-  for (const f of nomes) { execFileSync(process.execPath, ['--check', new URL(f, pasta).pathname.replace(/^\/([A-Z]:)/i, '$1')], { stdio:'pipe' }); for (const [, l, de] of txt[f].matchAll(/import \{([^}]+)\} from '\.\/([\w-]+\.js)'/g)) { const tem = exporta(de); for (const n of l.split(',').map(x => x.trim().split(' as ')[0]).filter(Boolean)) assert.ok(tem.has(n), `${f} importa ${n}, que não existe em ${de}`); } }
+  for (const f of nomes) { execFileSync(process.execPath, ['--check', '--input-type=module', '-'], { input:txt[f], stdio:'pipe' }); for (const [, l, de] of txt[f].matchAll(/import \{([^}]+)\} from '\.\/([\w-]+\.js)'/g)) { const tem = exporta(de); for (const n of l.split(',').map(x => x.trim().split(' as ')[0]).filter(Boolean)) assert.ok(tem.has(n), `${f} importa ${n}, que não existe em ${de}`); } }
 });
 test('todos os arquivos do app estão na lista do modo sem internet', async () => {
   const sw = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8'); for (const f of readdirSync(new URL('../app/', import.meta.url))) if (/\.(js|css)$/.test(f) && f !== 'sw.js') assert.ok(sw.includes(`'${f}'`), f);
@@ -439,6 +441,80 @@ test('Garmin: resposta vazia, de erro ou estranha não quebra nem inventa dado',
   assert.deepEqual(G.juntarSinais([{ d:'2027-01-01', sono:400, fc:50 }], [{ d:'2027-01-01', sono:410 }, { d:'2026-12-31', fc:51 }]), [{ d:'2026-12-31', fc:51 }, { d:'2027-01-01', sono:410, fc:50 }]);
   assert.equal(G.juntarSinais([], Array.from({ length:90 }, (_, i) => ({ d:R.somaDias('2027-01-01', i), fc:50 }))).length, 60);
 });
+// ---------- a ponte e a busca automática ----------
+// Troca o fetch pela lista de respostas, na ordem, e guarda o que foi pedido. Nada aqui fala com a Garmin nem com a Vercel.
+const APP = 'https://l-vasconcelos.github.io', CHAVE = 'chave-inventada-1', ACESSO = 'acesso.inventado.1';
+const comFetch = async (respostas, f) => { const real = globalThis.fetch, l = []; globalThis.fetch = async (u, o = {}) => { l.push({ u:String(u), ...o }); const r = respostas[l.length-1]; if (r instanceof Error) throw r; return new Response(r[1] ?? null, { status:r[0] }); }; try { return [await f(), l]; } finally { globalThis.fetch = real; } };
+const naPonte = (corpo, origin = APP) => P.POST(new Request('https://ponte.test/api/buscar', { method:'POST', headers:origin ? { origin } : {}, body:typeof corpo === 'string' ? corpo : JSON.stringify(corpo) }));
+const COMPLETA = [{ ...ATIV[0], ownerFullName:'Pessoa Inventada', startLatitude:-1.5, locationName:'Lugar Inventado', privacy:{ typeKey:'private' } }, ATIV[2], ATIV[3]];
+test('ponte: troca a chave pelo acesso, busca e devolve só o que o app lê', async () => {
+  const [r, l] = await comFetch([[200, ACESSO+'\n'], [200, JSON.stringify(COMPLETA)]], () => naPonte({ chave:CHAVE, desde:'2026-12-01' })), txt = await r.text(), x = JSON.parse(txt);
+  assert.deepEqual([r.status, x.acesso, x.atividades.map(a => a.activityType)], [200, ACESSO, ['running','strength_training']]); assert.doesNotMatch(txt, /Inventad[ao] |Inventado"|-1\.5|private|walking|chave-inventada/); assert.deepEqual(Object.keys(x.atividades[0]).sort(), ['activityId','activityType','averageHR','distance','duration','maxHR','movingDuration','startTimeLocal']);
+  assert.deepEqual(l.map(p => [p.method, p.u, p.headers.Authorization, p.redirect]), [['POST', 'https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token', 'ApiKey '+CHAVE, 'error'], ['GET', 'https://personal.connectapi.garmin.com/activitylist-service/activities/search/activities?start=0&limit=99&startDate=2026-12-01', 'Bearer '+ACESSO, 'error']]);
+  assert.deepEqual([r.headers.get('access-control-allow-origin'), r.headers.get('cache-control'), r.headers.get('vary')], [APP, 'no-store', 'Origin']); assert.deepEqual(G.lerGarmin(txt).corridas.map(c => [c.d, c.km, c.seg, c.fc]), [['2027-01-11', 5.02, 2210, 143]], 'o leitor do app entende a resposta');
+  // Com o acesso em dia, a chave nem é usada. Lista vazia é resposta, e não erro.
+  const [q, m] = await comFetch([[200, '[]']], () => naPonte({ acesso:ACESSO, desde:'2026-12-01' })); assert.deepEqual([await q.json(), m.length, m[0].headers.Authorization], [{ atividades:[] }, 1, 'Bearer '+ACESSO]);
+});
+test('ponte: só atende o app, e recusa pedido malfeito sem falar com a Garmin', async () => {
+  for (const o of ['https://outra.test', 'null', 'https://l-vasconcelos.github.io.outra.test', null]) { const [r, l] = await comFetch([], () => naPonte({ chave:CHAVE, desde:'2026-12-01' }, o)); assert.deepEqual([r.status, await r.text(), r.headers.get('access-control-allow-origin'), l.length], [403, '', null, 0], String(o)); }
+  for (const p of ['', 'oi', 'null', '5', '[]', {}, { chave:CHAVE }, { desde:'2026-12-01' }, { chave:CHAVE, desde:'2026-12-01&limit=1' }, { chave:CHAVE, desde:['2026-12-01'] }, { chave:'curta', desde:'2026-12-01' }, { chave:'com espaço no meio', desde:'2026-12-01' }, { chave:'linha\r\nX: 1', desde:'2026-12-01' }, { chave:{ a:1 }, desde:'2026-12-01' }, { chave:'x'.repeat(9000), desde:'2026-12-01' }, 'x'.repeat(30000)]) { const [r, l] = await comFetch([], () => naPonte(p)); assert.deepEqual([r.status, await r.json(), l.length], [400, { erro:'pedido' }, 0], JSON.stringify(p).slice(0, 60)); }
+  const o = P.OPTIONS(new Request('https://ponte.test', { method:'OPTIONS', headers:{ origin:APP } })); assert.deepEqual([o.status, o.headers.get('access-control-allow-origin'), o.headers.get('access-control-allow-methods')], [204, APP, 'POST']); assert.equal(P.OPTIONS(new Request('https://ponte.test', { method:'OPTIONS', headers:{ origin:'https://outra.test' } })).headers.get('access-control-allow-origin'), null);
+  assert.deepEqual(Object.keys(P).sort(), ['OPTIONS','POST']);
+});
+test('ponte: cada recusa da Garmin vira um motivo, sem repetir chave nem acesso alheio', async () => {
+  const casos = [[{ chave:CHAVE }, [[401]], 401, 'chave'], [{ chave:CHAVE }, [[403, '<html>challenge</html>']], 502, 'barrada'], [{ chave:CHAVE }, [[429]], 429, 'limite'], [{ chave:CHAVE }, [[500, CHAVE]], 502, 'garmin'], [{ chave:CHAVE }, [[200, '<html> </html>']], 502, 'garmin'], [{ chave:CHAVE }, [new Error('caiu '+CHAVE)], 502, 'garmin'],
+    [{ acesso:ACESSO }, [[401]], 401, 'acesso'], [{ acesso:ACESSO }, [[403]], 502, 'barrada'], [{ acesso:ACESSO }, [[200, '{"error":"x","status":400}']], 502, 'garmin'], [{ acesso:ACESSO }, [[200, 'não é json']], 502, 'garmin']];
+  for (const [p, respostas, status, erro] of casos) { const [r] = await comFetch(respostas, () => naPonte({ ...p, desde:'2026-12-01' })), nome = JSON.stringify([p, respostas]); assert.deepEqual([r.status, await r.json(), r.headers.get('access-control-allow-origin')], [status, { erro }, APP], nome); }
+  // A troca deu certo e a busca não: o acesso volta junto, para a chave não ser usada de novo à toa.
+  for (const [cod, erro] of [[429, 'limite'], [500, 'garmin'], [401, 'barrada']]) { const [r] = await comFetch([[200, ACESSO], [cod]], () => naPonte({ chave:CHAVE, desde:'2026-12-01' })); assert.deepEqual(await r.json(), { erro, acesso:ACESSO }); }
+  const fonte = readFileSync(new URL('../ponte/api/buscar.js', import.meta.url), 'utf8'); assert.doesNotMatch(fonte, /console\.|process\.env|import /, 'não registra, não guarda, não depende de nada');
+});
+test('busca do app: usa o acesso enquanto vale, volta à chave quando ele cai, e entende cada falha', async () => {
+  const ok = JSON.stringify({ atividades:[], acesso:'novo.acesso.1' }), pede = (liga, respostas) => comFetch(respostas, () => G.buscar(liga, '2026-12-01')), corpo = l => l.map(p => JSON.parse(p.body)), l1 = { chave:CHAVE, acesso:ACESSO, vence:Date.now()+1e6 };
+  let [r, l] = await pede({ chave:CHAVE }, [[200, ok]]); assert.deepEqual([r.acesso, corpo(l)], ['novo.acesso.1', [{ chave:CHAVE, desde:'2026-12-01' }]]); assert.deepEqual([l[0].u, l[0].method, l[0].credentials], [G.PONTE, 'POST', 'omit']); assert.doesNotMatch(l[0].u, /chave|acesso/);
+  [r, l] = await pede(l1, [[200, '{"atividades":[]}']]); assert.deepEqual([r, corpo(l)], [{ atividades:[] }, [{ acesso:ACESSO, desde:'2026-12-01' }]], 'a chave não sai do aparelho'); [r, l] = await pede({ ...l1, vence:Date.now()-1 }, [[200, ok]]); assert.ok(corpo(l)[0].chave, 'acesso vencido');
+  [r, l] = await pede(l1, [[401, '{"erro":"acesso"}'], [200, ok]]); assert.deepEqual([r.acesso, corpo(l).map(x => Object.keys(x)[0])], ['novo.acesso.1', ['acesso','chave']]); [r, l] = await pede(l1, [[401, '{"erro":"acesso"}'], [401, '{"erro":"chave"}']]); assert.deepEqual([r.erro, l.length], ['chave', 2]);
+  for (const [resp, erro] of [[[429, '{"erro":"limite"}'], 'limite'], [[502, '{"erro":"barrada"}'], 'barrada'], [[502, '{"erro":"garmin"}'], 'garmin'], [[500, '<html>'], 'garmin'], [[200, 'null'], 'garmin'], [[400, '{"erro":"pedido"}'], 'garmin'], [[200, '{}'], 'garmin'], [new TypeError('Load failed'), 'rede']]) assert.equal((await pede({ chave:CHAVE }, [resp]))[0].erro, erro, String(resp));
+  assert.deepEqual([CHAVE, 'ey.J-_=+/', '', 'curta', 'com espaço', 'linha\n12345'].map(G.chaveCerta), [true, true, false, false, false, false]);
+});
+test('busca automática: entra o que não troca nada da pessoa, e o resto espera por ela', () => {
+  const g = G.lerGarmin(JSON.stringify(ATIV)), c1 = g.corridas[0], c2 = g.corridas[1], w = g.forca[0], S = x => ({ corridas:[], treinos:[], ...x }), ve = (s, letra = () => 'B', certo = () => true) => { const { entra, duvida } = G.separar(G.cruzar(g, s, letra, false), certo), f = r => [...r.corridas.map(c => c.d.slice(-2)), ...r.treinos.map(t => (t.novo ? '' : 'fc')+t.t)].join(' '); return [f(entra), f(duvida)]; };
+  assert.deepEqual(ve(S()), ['13 11 B', '']); assert.deepEqual(ve(S(), () => 'B', () => false), ['13 11', 'B'], 'treino fora do dia do plano'); assert.deepEqual(ve(S(), () => null), ['13 11', ''], 'semana completa');
+  assert.deepEqual(ve(S({ corridas:[{ d:c1.d, km:5, seg:2200 }] })), ['13 B', '11'], 'corrida digitada só troca com a pessoa'); assert.deepEqual(ve(S({ corridas:[c1, c2].map(c => ({ ...c })) })), ['B', ''], 'o que já entrou não entra de novo');
+  // O que começou antes de ligar a Garmin só entra com o sim dela, mesmo que seja do próprio dia.
+  const antigo = G.separar(G.cruzar(g, S(), () => 'B', false), () => true, c2.ini); assert.deepEqual(G.separar(G.cruzar(g, S(), () => 'B', false), () => true, c2.ini + 1).entra, { corridas:[], treinos:[] }); assert.deepEqual([antigo.entra.corridas.map(c => c.d), antigo.entra.treinos, antigo.duvida.corridas.map(c => c.d), antigo.duvida.treinos.length], [['2027-01-13'], [], ['2027-01-11'], 1]);
+  // Do relógio: a mesma corrida corrigida lá, ou uma mais longa no mesmo dia, troca sozinha. Uma mais curta, não.
+  assert.deepEqual(ve(S({ corridas:[{ ...c1, km:4.5 }] })), ['13 11 B', '']); assert.deepEqual(ve(S({ corridas:[{ ...c1, ini:c1.ini-36e5, km:3 }] })), ['13 11 B', '']); assert.deepEqual(ve(S({ corridas:[{ ...c1, ini:c1.ini-36e5, km:9 }] })), ['13 B', '']);
+  // Treino marcado no app ganha os batimentos, e com ele ainda aberto a atividade espera, para não virar dois.
+  assert.deepEqual(ve(S({ treinos:[{ id:1, d:w.d, t:'A', ini:w.ini+6e4, fim:w.fim-6e4, log:[] }] })), ['13 11 fcA', '']); const aberto = S({ sessao:{ t:'B', ini:w.ini+6e4, log:[] } }); assert.deepEqual(ve(aberto), ['13 11', '']); assert.deepEqual(G.cruzar(g, aberto, () => 'B').fora, [{ d:w.d, por:'aberto' }]);
+  // Começo falso no relógio: os batimentos vêm da atividade que cobre o treino.
+  const dois = { ...g, corridas:[], forca:[{ ...w, ini:w.ini-12e4, fim:w.ini-6e4, fc:80, fcmax:90 }, w] }; assert.equal(G.cruzar(dois, S({ treinos:[{ id:1, d:w.d, t:'A', ini:w.ini-9e4, fim:w.fim, log:[] }] }), () => 'B').treinos[0].fc, 112);
+});
+test('o que a pessoa apagou, corrigiu ou não quis não volta sozinho', () => {
+  const agora = Date.now(), d = R.iso(new Date(agora)), run = (h, km, seg = 1800) => ({ d, ini:agora-h*36e5, km, seg, fc:null, fcmax:null }), S = { corridas:[], treinos:[] }, lido = { corridas:[run(5, 7), run(2, 3)], forca:[{ d, ini:agora-9*36e5, fim:agora-8*36e5, fc:110, fcmax:130 }], sinais:[] }, ve = todas => { const r = G.cruzar(lido, S, () => 'A', todas); return [r.corridas.map(c => [c.km, c.marcar]), r.treinos.map(t => [t.t, !!t.tirada])]; };
+  G.tirar(S, 'c', run(5, 7)); assert.deepEqual(ve(false), [[[3, true]], [['A', false]]], 'a outra corrida do dia entra'); assert.deepEqual(ve(true), [[[7, false]], [['A', false]]], 'ao colar, ela aparece desmarcada'); G.tirar(S, 'c', run(5, 7)); assert.equal(S.tirados.length, 1);
+  G.tirar(S, 't', { ini:agora-10*36e5, fim:agora-7.5*36e5 }); assert.deepEqual(ve(false)[1], []); G.tirar(S, 't', { ini:agora-9*36e5, fim:agora-8*36e5 }); assert.equal(S.tirados.length, 2, 'já estava coberto'); assert.equal(G.tirou(S, 'c', run(9, 5)), false, 'treino apagado não esconde uma corrida da mesma hora'); G.tirar(S, 'c', undefined); G.tirar(S, 'c', { d, km:5, seg:1800 }); assert.equal(S.tirados.length, 2, 'corrida digitada não tem horário');
+  S.tirados.unshift(['c', 1, 2]); G.tirar(S, 'c', run(2, 3)); assert.equal(S.tirados.length, 3, 'os muito antigos saem'); for (let i = 0; i < 80; i++) G.tirar(S, 't', { ini:agora+i*1e3, fim:agora+i*1e3+1 }); assert.equal(S.tirados.length, 60);
+  // Guardado e aberto de novo: só entra o que tem o formato certo.
+  assert.deepEqual(K.inteiro({ tirados:[['c?', 1, 2], ['t?', 1, 2], ['z?', 1, 2]] }).tirados, [['c?', 1, 2], ['t?', 1, 2]]);
+  assert.deepEqual(K.inteiro({ tirados:[['c', 1, 2], ['x', 1, 2], ['t', '1', 2], [1, 2], null, 'a'], limpo:'x' }).tirados, [['c', 1, 2]]); assert.deepEqual([K.inteiro({}).tirados, K.inteiro({ limpo:'x' }).limpo, K.inteiro({ limpo:5, tirados:5 }).limpo], [[], null, 5]); assert.deepEqual(K.validar({ ...antiga(), tirados:[['c', 1, 2]], limpo:7 }, DIA).tirados, [['c', 1, 2]]);
+});
+test('apagou um registro: o resto daquele dia só entra com o sim da pessoa, e o que ela fizer depois volta a contar', () => {
+  const g = G.lerGarmin(JSON.stringify(ATIV)), w = g.forca[0], c = g.corridas[0], ve = S => { const { entra, duvida } = G.separar(G.cruzar(g, S, () => 'B', false), () => true), f = r => [...r.corridas.map(x => x.d.slice(-2)), ...r.treinos.map(t => t.t)].join(' '); return [f(entra), f(duvida)]; }, real = Date.now;
+  // Séries anotadas no app às 20h, de um treino que o relógio marcou ao meio-dia: o horário não bate, e mesmo assim ele não volta sozinho.
+  const t = { id:5, d:w.d, t:'B', ini:w.ini+8*36e5, fim:w.ini+8.5*36e5, log:[] }, S = { corridas:[], treinos:[] }; try { Date.now = () => new Date(2027, 0, 14, 9).getTime(); G.tirar(S, 't', t); G.tirar(S, 't?', G.ateAgora(t.d)); assert.deepEqual(ve(S), ['13 11', 'B']); G.tirar(S, 't', G.ateAgora(t.d)); assert.deepEqual(ve(S), ['13 11', ''], 'disse não: vale para o dia todo');
+    // Corrida digitada apagada: a do relógio continua esperando, como já estava.
+    const D = { corridas:[], treinos:[], tirados:[] }; G.tirar(D, 'c', { d:c.d, km:5, seg:2200 }); G.tirar(D, 'c?', G.ateAgora(c.d)); assert.deepEqual(ve(D), ['13 B', '11']); assert.deepEqual(G.cruzar(g, D, () => null, false).corridas.map(x => x.marcar), [true, false], 'e vem desmarcada');
+    // Duas no mesmo dia, e ela não quis a maior: a menor não aparece no lugar.
+    const dois = { ...g, forca:[], corridas:[c, { ...c, ini:c.ini+72e5, km:1.2, seg:500 }] }, N = { corridas:[{ d:c.d, km:5, seg:2200 }], treinos:[] }; assert.deepEqual(G.cruzar(dois, N, () => null, false).corridas.map(x => x.km), [c.km]); G.tirar(N, 'c', G.ateAgora(c.d)); assert.deepEqual(G.cruzar(dois, N, () => null, false).corridas, []);
+    assert.deepEqual(G.ateAgora('2027-01-12'), { ini:new Date(2027, 0, 12).getTime(), fim:new Date(2027, 0, 13).getTime() }); assert.equal(G.ateAgora('2027-01-14').fim, Date.now(), 'hoje, só até agora');
+  } finally { Date.now = real; }
+});
+test('depois de apagar sono e coração, os batimentos de antes não voltam em outra busca', () => {
+  const g = G.lerGarmin([ATIV, SONO].map(x => JSON.stringify(x)).join('\n')), corte = new Date(2027, 0, 12, 13, 0).getTime(), x = G.semLimpos(g, corte); assert.equal(G.semLimpos(g, null), g);
+  assert.deepEqual([x.corridas.map(c => c.fc), x.forca.map(f => f.fc), x.sinais.map(s => s.d)], [[null, 158], [null], ['2027-01-13']]);
+  const sem = K.semCoracao({ corridas:g.corridas.map(c => ({ ...c })), treinos:[] }); assert.deepEqual(G.cruzar(x, sem, () => null, false).corridas.map(c => c.d), ['2027-01-13'], 'só a corrida de depois ganha batimentos');
+});
 // Na versão anterior, 60 mil colchetes levavam perto de um minuto, com a tela parada.
 test('texto colado quebrado e enorme não trava, e o que veio inteiro no meio dele entra', () => {
   const t0 = performance.now(); for (const x of ['['.repeat(6e4), '{"a":"b" "c} '.repeat(5e3), '[[[[[[[[x]]]]]]]] '.repeat(3e3), `D|${'a'.repeat(1e5)} 12:30|x|1|y`]) { assert.equal(G.lerGarmin(x).atividades, 0); }
@@ -465,11 +541,12 @@ test('evolução: fôlego com o mesmo batimento e carga do começo ao fim', () =
   const c = (d, km, seg, fc) => ({ d, km, seg, fc }), f = R.folego([c('2027-01-04',5,2250,150), c('2027-01-06',6,2000,165), c('2027-01-11',5,2200,150), c('2027-01-18',5,2200,140), c('2027-01-19',5,2200)], 410); assert.equal(f.bpm, 150); assert.deepEqual(f.pts.map(p => p.y), [450, 440, 411]); assert.equal(R.folego([c('2027-01-04',5,2250,150)], 410), null);
   const t = (d, kg) => ({ d, log:[{ ex:'agacho', kg, reps:6 }, { ex:'agacho', kg:kg-5, reps:6 }] }); assert.deepEqual(R.cargas([t('2026-10-01', 40), t('2027-01-07', 70), t('2027-01-14', 75), t('2027-01-21', 80)], ['agacho','leg'], '2027-01-22'), [{ e:'agacho', a:70, b:80 }]);
 });
-test('publicação: ações presas ao código conferido, e a página não fala com nenhum outro site', () => {
+test('publicação: ações presas ao código conferido, e a página só fala com a ponte da Garmin', () => {
   const ler = f => readFileSync(new URL('../'+f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'), usos = [...ler('.github/workflows/publicar.yml').matchAll(/uses: *(\S+)/g)].map(m => m[1]);
   assert.equal(usos.length, 5); for (const u of usos) assert.match(u, /^actions\/[\w-]+@[0-9a-f]{40}$/);
   const p = Object.fromEntries(/Content-Security-Policy" content="([^"]+)"/.exec(ler('app/index.html'))[1].split(';').map(x => x.trim().split(' ')).map(([k, ...v]) => [k, v.join(' ')]));
-  assert.deepEqual([p['default-src'], p['script-src'], p['connect-src'], p['img-src'], p['font-src'], p['object-src'], p['frame-src'], p['base-uri'], p['form-action']], ["'self'", "'self'", "'self'", "'self' data:", 'https://fonts.gstatic.com', "'none'", "'none'", "'none'", "'none'"]);
+  assert.deepEqual([p['default-src'], p['script-src'], p['connect-src'], p['img-src'], p['font-src'], p['object-src'], p['frame-src'], p['base-uri'], p['form-action']], ["'self'", "'self'", `'self' ${new URL(G.PONTE).origin}`, "'self' data:", 'https://fonts.gstatic.com', "'none'", "'none'", "'none'", "'none'"]);
+  assert.equal(new URL(G.PONTE).pathname, '/api/buscar'); assert.match(ler('ponte/api/buscar.js'), /const APP = 'https:\/\/l-vasconcelos\.github\.io'/);
 });
 test('nome novo em todo lugar que a pessoa vê, chaves antigas no armazenamento', () => {
   const ler = f => readFileSync(new URL('../app/'+f, import.meta.url), 'utf8'), m = JSON.parse(ler('manifest.webmanifest')); assert.deepEqual([m.name, m.short_name], ['Treino Híbrido', 'Híbrido']);

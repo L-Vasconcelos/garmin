@@ -3,6 +3,7 @@ import { C, EX, TREINOS, AQUECER, RITMOS, SEMANAS, PLANOS, SUPLEMENTOS, BASE, ES
 import * as R from './regras.js';
 import { hora, relogio, calibrar, SEM_CONTA } from './ajustes.js';
 import { VAZIO, migrar, inteiro } from './copia.js';
+import { cruzar, separar } from './garmin.js';
 
 // ---------- estado ----------
 // As chaves raia.* são do nome antigo do app. Elas não mudam, para ninguém perder os registros.
@@ -30,10 +31,16 @@ export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, ante
 let falhou = 0;
 export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); falhou = 0; return true; } catch { falhou = 0; avisar('Não foi salvo: ao fechar o app, isso se perde. Veja se o iPhone está sem espaço ou se a aba é privada.', 12000); falhou = Date.now(); return false; } };
 export const hoje = () => R.iso(new Date());
+// A chave da Garmin fica fora de raia.v1, para nunca ir parar na cópia de segurança: { chave, desde, acesso, vence, recusada, pausa, espera }. porLiga(null) apaga.
+const LIGA = 'raia.garmin';
+export const liga = () => { try { const x = JSON.parse(localStorage.getItem(LIGA)); return typeof x?.chave === 'string' ? { ...x, desde:Number.isFinite(x.desde) ? x.desde : Infinity } : null; } catch { return null; } }; // sem a data, nada entra sem confirmar
+export const ligada = () => { const l = liga(); return !!l && !l.recusada; };
+export const porLiga = x => { try { if (x) localStorage.setItem(LIGA, JSON.stringify(x)); else localStorage.removeItem(LIGA); return true; } catch { return false; } };
 // Primeira abertura: ninguém usou nada ainda. Só aí a tela de perfil aparece sozinha.
 export const estreia = S => !S.visto && !S.cfg.perfil && !S.sessao && ['treinos','corridas','pesos','cinturas','hist'].every(k => !S[k].length) && !Object.keys(S.dias).length;
 // de: aba de onde a pessoa abriu uma tela de dentro · prox: semana que vem na aba Semana · ponto: ponto escolhido em cada gráfico
-export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', de:'hoje', dia:hoje(), treino:null, corrida:null, prox:null, ex:null, volta:'hoje', antes:null, busca:0, ponto:{} };
+// lido: o que veio na última busca da Garmin, enquanto o app está aberto · atalho: a busca pelo app Atalhos está à vista
+export const ui = { aba:estreia(M.S) ? 'perfil' : 'hoje', de:'hoje', dia:hoje(), treino:null, corrida:null, prox:null, ex:null, volta:'hoje', antes:null, lido:null, atalho:false, ponto:{} };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -83,6 +90,10 @@ export function letraPara(d, novos = []) {
   if (p && !feito(p)) return p;
   return Object.keys(TREINOS).filter(t => D[t] !== null && !feito(t)).sort((x, y) => Math.abs(n(D[x]) - n(dow(d))) - Math.abs(n(D[y]) - n(dow(d))))[0] || p || null;
 }
+// Musculação do relógio feita no dia do plano, e que ainda faltava: não há dúvida de qual foi.
+export const certo = t => ag(t.d).treino === t.t && !treinoFeito(t.d, t.t);
+// O que veio na última busca e espera uma decisão: trocar uma corrida digitada, ou dizer qual foi o treino.
+export const duvidas = () => { const d = ui.lido ? separar(cruzar(ui.lido, M.S, letraPara, false), certo, liga()?.desde).duvida : { corridas:[], treinos:[] }; return { ...d, n:d.corridas.length + d.treinos.length }; };
 export const corridaDo = d => { const c = ag(d).corrida; return d === hoje() && cansado() ? R.aliviar(c) : c; };
 export const seriesHoje = () => { const v = ag(hoje()).semana.v; return cansado() ? Math.max(2, v-1) : v; };
 
@@ -155,7 +166,7 @@ function cartaoCorrida(d, c, ok) {
 // Dia sem corrida no plano: quem correu mesmo assim registra por aqui.
 const correuHoje = d => { const x = corridaFeita(d); return `<div class="m"><button class="lk" data-a="regcorrida" data-v="${x ? d : ''}">${x ? `Corrida de hoje: ${R.num(x.km,2)} km em ${R.tempo(x.seg)}` : 'Correu hoje? Registrar corrida'}</button></div>`; };
 export function telaHoje() {
-  const S = M.S, d = hoje(), a = ag(d), s = a.semana, w = semana(R.segunda(d)), c = corridaDo(d), okc = w.corridas.find(x => x.d === d)?.ok || null, reg = verDia(d), H = C.horas, T = {}, g = quandoGarmin();
+  const S = M.S, d = hoje(), a = ag(d), s = a.semana, w = semana(R.segunda(d)), c = corridaDo(d), okc = w.corridas.find(x => x.d === d)?.ok || null, reg = verDia(d), H = C.horas, T = {}, g = quandoGarmin(), dv = duvidas().n;
   // Horários das refeições, empurrados quando o treino ou a corrida caem em cima delas.
   const hc = c ? horaCorrida(c) : 0, cedo = c && hc < 660; for (const r of REFS_DIA) T[r] = H[r];
   if (cedo) T.cafe = Math.max(T.cafe, hc+120); else if (dow(d)%6 === 0) T.cafe += 90;
@@ -166,7 +177,7 @@ export function telaHoje() {
   const parar = (corpo()?.n || 0) >= 3, faltaT = parar && a.treino && !treinoFeito(d, a.treino), faltaC = parar && c && !okc;
   const cartoes = [a.treino && !faltaT && [H.treino, cartaoTreino(d, a.treino)], c && !faltaC && [hc, cartaoCorrida(d, c, okc)], (faltaT || faltaC) && [0, cartaoPare(d, faltaT && a.treino, faltaC && c)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('');
   const lin = (on, ac, v, n, sub, h) => `<button class="mc" role="checkbox" aria-checked="${!!on}" data-a="${ac}" data-v="${v}"><i>${CHECK}</i><span><b>${n}</b><small>${esc(sub)}</small></span><small>${h}</small></button>`;
-  return `<div class="m topo"><h1>${DIAS[dow(d)]}</h1><button class="pil" data-a="garmin">${RELOGIO}Garmin${g ? `, ${g}` : ''}</button></div>
+  return `<div class="m topo"><h1>${DIAS[dow(d)]}</h1><button class="pil" data-a="garmin">${RELOGIO}Garmin${liga()?.recusada ? ' parou' : dv ? `: ver ${dv}` : g ? `, ${g}` : ''}</button></div>
   ${S.sessao ? `<div class="m"><button class="bt" data-a="retomar">Continuar ${nomeTreino(S.sessao.t)}</button></div>` : ''}
   <div class="m bl">${barra(w)}${legenda(w)}${s.w < 1 ? `<p class="peq"><strong>O bloco 1 começa em ${dataCurta(C.inicio)}.</strong> ${s.nota}</p>` : s.w > SEMANAS.length ? `<p class="peq"><strong>Bloco completo.</strong> <button class="lk" data-a="aj" data-v="inicio">Começar outro bloco</button></p>` : ''}</div>
   ${blocoCorpo(a)}${nota(avisoMedico())}${c && !okc && !faltaC ? nota(avisoDor()) : ''}
@@ -287,7 +298,7 @@ export function telaCorrida() {
   const fds = [0,6].includes(C.dias.g), sub = w => w.g?.teste ? (w.l ? `Leve de ${R.num(w.l.km)}, semana de alívio` : 'Semana de alívio') : [w.l && `Leve ${R.num(w.l.km)}`, w.g && `longa ${R.num(w.g.km)}`].filter(Boolean).join(' e ');
   return `${voltar()}${c ? `<section class="painel am"><p class="qd">${d === h ? 'Hoje' : `${DIAS[dow(d)]}, ${dataCurta(d)}`}, ${hora(horaCorrida(c))}</p><div class="tp"><h1>${c.n}</h1><p class="gig">${R.num(c.km)}<span> km</span></p></div>
   ${ok ? `<p><strong>Feita${ok.d === d ? '' : ` em ${dataCurta(ok.d)}`}:</strong> ${feitaTxt(ok)}.</p><button class="bt" data-a="regcorrida" data-v="${ok.d}">Ver registro</button>`
-    : `<p>${comoCorrer(c)}</p><p>Corra com o relógio. Depois, busque na Garmin ou registre à mão.</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}${nota(avisoMedico())}${nota(avisoDor())}
+    : `<p>${comoCorrer(c)}</p><p>${ligada() ? 'Corra com o relógio: a corrida entra sozinha quando você abrir o app.' : 'Corra com o relógio. Depois, busque na Garmin ou registre à mão.'}</p>${d <= h ? `<button class="bt" data-a="regcorrida" data-v="${d}">Registrar corrida</button>` : ''}<button class="bt ${d <= h ? 'vaz' : ''}" data-a="garmin">Buscar na Garmin</button>`}</section>` : ''}${nota(avisoMedico())}${nota(avisoDor())}
   <section class="m bl"><h2>Últimas corridas</h2>${S.corridas.length ? `<div class="ls">${S.corridas.slice(ui.todas ? -40 : -4).reverse().map(x => `<button class="ln" data-a="regcorrida" data-v="${x.d}">${linha(nome(x), `${R.ritmo(x.seg/x.km)} por km${x.fc ? `, ${x.fc} bpm` : ''}`)}<em>${R.num(x.km,2)} km</em></button>`).join('')}</div>` : '<p>Nenhuma corrida ainda. A primeira aparece aqui depois de registrar ou buscar na Garmin.</p>'}
   <div class="linkis"><button class="lk" data-a="regcorrida" data-v="">${S.corridas.length ? 'Registrar outra corrida' : 'Registrar corrida'}</button>${S.corridas.length > 4 && !ui.todas ? '<button class="lk" data-a="todascorridas">Ver mais</button>' : ''}</div></section>
   <section class="m bl"><h2>Seu bloco de corrida</h2><p>${diasPadrao() ? 'Leve na segunda, forte na quarta e longa no fim de semana.' : `Por semana: ${juntar([C.dias.l !== null && 'uma leve', C.dias.q !== null && 'uma forte', C.dias.g !== null && 'uma longa'].filter(Boolean)) || 'nenhuma corrida'}.`} O teste do fim acerta seus ritmos para o bloco seguinte.</p>

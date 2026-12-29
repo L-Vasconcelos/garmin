@@ -2,9 +2,10 @@
 import { C, EX, TREINOS, CARDAPIO, SUPLEMENTOS, SEMCONTA, aplicar, opcoesTroca, encaixar, faixaTxt, nomeTreino } from './plano.js';
 import * as R from './regras.js';
 import { propor, Recusa } from './ajustes.js';
-import { telaAjustar, telaGarmin, telaPerfil, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
+import { telaAjustar, telaGarmin, telaPerfil, acoesAjuste, enviarAjuste, colarDepois, buscarSozinho } from './telas-ajustar.js';
 import { validar } from './copia.js';
-import { M, ilegivel, ESTRAGADA, estragada, recarregar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, diasEm, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
+import { tirar, ateAgora } from './garmin.js';
+import { M, ligada, ilegivel, ESTRAGADA, estragada, recarregar, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, diasEm, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
   telaHoje, telaSemana, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao, telaEstudos } from './telas.js';
 
 const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:telaEvolucao, treino:telaTreino, corrida:telaCorrida, estudos:telaEstudos, garmin:telaGarmin, ajustar:telaAjustar, perfil:telaPerfil };
@@ -93,7 +94,9 @@ const formCorrida = d => {
 };
 // de: dia do registro que está sendo corrigido. Mudar a data move a corrida, sem deixar uma cópia no dia antigo.
 let pendente = null;
+// Corrida do relógio que a pessoa corrigiu ou trocou: o registro do dia passa a ser o dela, e a busca não põe nada no lugar.
 function gravarCorrida({ nova, de }) {
+  for (const x of [de, nova.d]) if (corridaFeita(x)?.ini) tirar(M.S, 'c', ateAgora(x));
   if (de && de !== nova.d) M.S.corridas = M.S.corridas.filter(x => x.d !== de);
   guardar(M.S.corridas, nova); pendente = null; salvar(); fechar(); desenhar(); avisar(`${R.num(nova.km,2)} km a ${R.ritmo(nova.seg/nova.km)} por km.`);
 }
@@ -126,7 +129,7 @@ const acoes = {
   longa:v => { try { if (C.dias.g !== +v || diasEm(R.somaDias(hoje(), ui.prox ? 7 : 0)).g !== +v) ajustar(propor(C, [{ op:'mover', p:{ item:'g', dia:+v } }], hoje()).c, `Corrida longa no ${+v ? 'sábado' : 'domingo'}`); desenhar(); } catch (e) { if (!(e instanceof Recusa)) throw e; avisar(e.message); } },
   vercorrida:v => { ui.corrida = v || null; ui.todas = false; ir('corrida'); },
   todascorridas:() => { ui.todas = true; desenhar(); },
-  estudos:() => ir('estudos'), garmin:() => { if (ui.busca === 2) ui.busca = 0; ir('garmin'); },
+  estudos:() => ir('estudos'), garmin:() => ir('garmin'),
   vertreino:v => { ui.treino = v; ir('treino', ui.aba !== 'treino'); },
   ponto:v => { const [k, i] = v.split(':'); ui.ponto[k] = +i; desenhar(); },
   verex:v => { ui.ex = ui.ex === v ? null : v; delete ui.ponto.carga; desenhar(); },
@@ -168,9 +171,10 @@ const acoes = {
   regcorrida:v => formCorrida(v),
   trocarcorrida:() => { if (pendente) gravarCorrida(pendente); },
   apagarcorrida:v => { const c = corridaFeita(v); if (c) folha(`<h2>Apagar esta corrida?</h2><p>${dataCurta(v)}: ${R.num(c.km,2)} km em ${R.tempo(c.seg)}. Não dá para desfazer.</p><button class="bt" data-a="apagarcorridaja" data-v="${v}">Apagar corrida</button><button class="bt vaz" data-a="fechar">Manter</button>`); },
-  apagarcorridaja:v => { M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
-  apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As séries registradas nele também somem.</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
-  apagartreinoja:v => { M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
+  apagarcorridaja:v => { tirar(M.S, 'c', corridaFeita(v)); tirar(M.S, 'c?', ateAgora(v)); M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
+  apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>${ligada() && M.S.treinos.find(x => x.id === +v)?.saude ? 'Ele veio do relógio. Se foi outro treino, apague e escolha o certo na tela Garmin.' : 'As séries registradas nele também somem.'}</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
+  // O treino que só veio do relógio foi o app que disse qual era: apagado, ele pergunta de novo, em vez de sumir com a chance de corrigir.
+  apagartreinoja:v => { const t = M.S.treinos.find(x => x.id === +v); if (t) { if (!t.saude) tirar(M.S, 't', t); tirar(M.S, 't?', ateAgora(t.d)); } M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
   exportar:() => exportar(), salvarestragada:() => { const t = estragada(); if (t) exportar(t); },
   apagarestragada:() => folha('<h2>Apagar os registros com defeito?</h2><p>Eles não abrem no app, mas podem ter dados seus. Não dá para desfazer.</p><button class="bt" data-a="apagarestragadaja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>'),
   apagarestragadaja:() => { try { localStorage.removeItem(ESTRAGADA); } catch {} if (ilegivel) ilegivel.cru = null; fechar(); desenhar(); avisar('Registros com defeito apagados.'); },
@@ -225,15 +229,20 @@ function erroFolha(t) { const f = $('#folha').open ? $('#folha form') : $('#tela
 // Outra aba do app gravou: usa os dados dela em vez de gravar por cima.
 addEventListener('storage', e => { if (e.key !== 'raia.v1' || !e.newValue) return; const tinha = !!M.S.sessao; recarregar(); if (tinha && !M.S.sessao) fechar(); if (!$('#folha').open) desenhar(); });
 let diaAtual = hoje();
+// Escrevendo: com o cursor em um campo, ou com algo mudado na tela e ainda não enviado. Redesenhar apagaria.
+const mudou = e => e.matches('select') ? e.selectedIndex !== Math.max(0, [...e.options].findIndex(o => o.defaultSelected)) : ['checkbox','radio'].includes(e.type) ? e.checked !== e.defaultChecked : e.value !== e.defaultValue;
+const escrevendo = () => !!document.activeElement?.matches?.('input, textarea, select') || [...document.querySelectorAll('#tela input, #tela textarea, #tela select')].some(mudou);
 // Virou o dia com o app na tela. Espera a pessoa terminar de escrever ou fechar a folha.
 function virarDia() {
-  if (hoje() === diaAtual || $('#folha').open || document.activeElement?.matches?.('input, textarea, select')) return;
+  if (hoje() === diaAtual || $('#folha').open || escrevendo()) return;
   if (ui.dia === diaAtual) ui.dia = hoje(); diaAtual = hoje(); if (ui.aba !== 'sessao') desenhar();
 }
-setInterval(virarDia, 1000);
+// O que chega da Garmin enquanto a pessoa escreve, lê uma folha ou treina espera ela terminar, para não apagar, cobrir nem trocar o que ela vê.
+const fila = [], livre = () => !$('#folha').open && ui.aba !== 'sessao' && !escrevendo(), quandoLivre = f => livre() ? f() : fila.push(f);
+setInterval(() => { virarDia(); if (fila.length && livre()) fila.shift()(); }, 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  colarDepois(); acesa(); virarDia(); relogio();
+  colarDepois(); acesa(); virarDia(); relogio(); buscarSozinho();
 });
 // No iPhone o teclado cobre o fim da tela sem encolher a página. Com ele aberto, a folha ocupa só a parte que continua visível.
 const vv = window.visualViewport;
@@ -245,8 +254,9 @@ function teclado() {
 }
 vv?.addEventListener('resize', teclado); vv?.addEventListener('scroll', teclado);
 
-acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar, opcoes:acoes.opcoes });
+acoesAjuste.iniciar({ desenhar, ir, erroFolha, guardar, quandoLivre, opcoes:acoes.opcoes });
 desenhar();
 if (ilegivel) folha('<h2>Não consegui ler seus registros</h2><p>O que estava guardado neste aparelho veio com defeito, e o app abriu vazio. ' + (ilegivel.guardada ? 'O original não foi apagado: ficou guardado à parte.' : '<strong>Não consegui guardar o original. Salve em um arquivo agora, antes de usar o app.</strong>') + '</p><p>Se você tem uma cópia de segurança, restaure em Evolução.</p><button class="bt" data-a="paracopia">Ir para Cópia de segurança</button><button class="bt vaz" data-a="salvarestragada">Salvar o original em um arquivo</button>');
+buscarSozinho();
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

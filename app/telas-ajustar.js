@@ -1,14 +1,14 @@
 // Telas de ajuste: pedido em texto livre, formulários, prévia com antes e depois, histórico. E a entrada de dados da Garmin.
-import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, CORRIDAS, semTempos, arrumar, montar, aplicar, opcoesTroca, faixaTxt, nomeTreino } from './plano.js';
+import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, CORRIDAS, semTempos, arrumar, montar, aplicar, opcoesTroca, faixaTxt, nomeTreino, juntar } from './plano.js';
 import * as R from './regras.js';
 import { propor, onde, hora, relogio, comparar, perfilTexto, Recusa, LETRAS } from './ajustes.js';
 import { lerPedido } from './semana.js';
-import { lerGarmin, juntarSinais, cruzar, marcas } from './garmin.js';
+import { lerGarmin, juntarSinais, cruzar, marcas, buscar, chaveCerta, separar, semLimpos, tirar, ateAgora, HORA } from './garmin.js';
 import { faixaProt } from './perfil.js';
 import { semCoracao, semPerfil } from './copia.js';
-import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, estragada, ilegivel, formPedido, CURTO, REF, ABAS, ANTIGA, ESTRAGADA } from './telas.js';
+import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, liga, ligada, porLiga, duvidas, certo, corpo, estragada, ilegivel, formPedido, CURTO, REF, ABAS, ANTIGA, ESTRAGADA } from './telas.js';
 
-const A = {}; // desenhar, ir, erroFolha e guardar chegam de app.js
+const A = {}; // desenhar, ir, erroFolha, guardar e quandoLivre chegam de app.js
 let previa = null, lido = null, escolhas = [];
 const DOW = [1,2,3,4,5,6,0];
 const min = s => s ? relogio(s) : 'sem registro', sinal = n => `${n > 0 ? '+' : '−'}${R.num(Math.abs(n),0)} kcal`;
@@ -121,7 +121,7 @@ function mostrar(ops, r, fala = '', pedido = null) {
   if (!r.mudou.length) return folha(`<h2>Nada para mudar</h2><p>${fala ? esc(fala) : 'Seu plano já está assim.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
   const apagar = ops.some(o => o.op === 'perfil' && o.p.apagar), m = pedido ? [...r.mudou].sort((a, b) => ordem(a) - ordem(b)) : r.mudou, n = 10, corre = pedido && m.some(x => /corrida/i.test(x.onde+x.de+x.para)); previa = { c:r.c, txt:resumo(ops, r.mudou), apagar, pedido };
   const so = pedido?.seg && pedido.seg !== R.segunda(hoje()) ? `Só na semana de ${dataCurta(pedido.seg)}` : 'Só nesta semana';
-  folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}${!pedido ? '' : pedido.troca ? segmentos('Vale para', [['semana', so, pedido.alcance === 'semana'], ['sempre', 'Toda semana', pedido.alcance === 'sempre']], 'alcance') : `<p><strong>${pedido.varias === 'misto' ? 'Com data, vale só naquele dia. Sem data, vale para toda semana' : pedido.varias ? 'Vale só nas datas abaixo' : pedido.alcance === 'semana' ? so : 'Vale para toda semana'}.</strong></p>`}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? '<div class="cuidado"><h3>Não dá para desfazer</h3><p>Peso, altura, idade e sexo saem deste aparelho e do histórico de mudanças, junto com o sono, o coração e os batimentos trazidos do relógio. Treinos, corridas e pesagens ficam. Cópias de segurança já salvas não mudam.</p></div>' : ''}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>${corre ? '<p class="peq">Muda aqui no app. No calendário da Garmin, a corrida antiga continua até ser atualizada lá.</p>' : ''}`);
+  folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}${!pedido ? '' : pedido.troca ? segmentos('Vale para', [['semana', so, pedido.alcance === 'semana'], ['sempre', 'Toda semana', pedido.alcance === 'sempre']], 'alcance') : `<p><strong>${pedido.varias === 'misto' ? 'Com data, vale só naquele dia. Sem data, vale para toda semana' : pedido.varias ? 'Vale só nas datas abaixo' : pedido.alcance === 'semana' ? so : 'Vale para toda semana'}.</strong></p>`}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? `<div class="cuidado"><h3>Não dá para desfazer</h3><p>Peso, altura, idade e sexo saem deste aparelho e do histórico de mudanças, junto com o sono, o coração e os batimentos trazidos do relógio${liga() ? ', e a chave da Garmin' : ''}. Treinos, corridas e pesagens ficam. Cópias de segurança já salvas não mudam.</p></div>` : ''}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>${corre ? '<p class="peq">Muda aqui no app. No calendário da Garmin, a corrida antiga continua até ser atualizada lá.</p>' : ''}`);
 }
 const formAberto = () => $('#folha').open ? $('#folha form') : ui.aba === 'perfil' && $('#tela form');
 // Roda as operações e mostra a prévia; recusa vira mensagem dentro da folha ou aviso.
@@ -151,76 +151,120 @@ function pedir(txt, alcance, antes = '') {
   if (r.dor) return folha(`<h2>Sobre essa dor</h2><p>Eu só sei adaptar o treino para joelho, ombro, lombar e punho. Em outra parte, pare o exercício ou a corrida que causa a dor. Se for forte, inchar ou durar mais de uma semana, procure um médico ou fisioterapeuta.</p><p><strong>Se a dor for no peito, pare e ligue 192.</strong></p>${recado}<button class="bt" data-a="aj" data-v="poupar">Abrir Dor ou lesão</button><button class="bt vaz" data-a="fechar">Fechar</button>`);
   return folha(`<h2>Não entendi esse pedido</h2>${recado}<p>Tente uma coisa de cada vez, como nestes exemplos. Toque em um para usar.</p><div>${EXEMPLOS.map(x => `<button class="op" data-a="exemplo" data-v="${x}"><b>${x}</b></button>`).join('')}</div><button class="bt vaz" data-a="fechar">Fechar</button>`);
 }
-const passos = l => `<ol class="passos">${l.map(([t, d]) => `<li><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>`;
 
 // ---------- Garmin ----------
-// O navegador não consegue falar com a Garmin: ela recusa. O atalho busca, copia, e a pessoa cola. A chave fica só no atalho.
-const API = 'https://personal.connectapi.garmin.com', cod = t => `<code>${t}</code>`;
+// Com a chave ligada, a ponte busca sozinha ao abrir o app. Sem ela, ou quando a busca falha, vale o atalho do iPhone: ele busca e copia, e a pessoa cola.
+let buscando = null, falhou = '', tentou = 0; // falhou: motivo da última busca que não deu certo
+const CRIAR = '<a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">connect.garmin.com</a>';
+// nova: a que estava aqui não serve mais, então a do atalho também não.
+const formChave = (bot, nova) => `<form data-f="ligar" class="fo"><label class="campo">Chave da Garmin<input name="chave" class="oculta" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><button class="bt">${bot}</button></form><p class="peq">${nova ? `Crie a chave nova em ${CRIAR}. Ela aparece uma vez só: copie antes de fechar a página.` : `Ela está no atalho Buscar Garmin, na primeira caixa de texto. Se não achar, crie outra em ${CRIAR}.`}</p><p class="peq">A chave fica só neste aparelho, fora da cópia de segurança. Na busca, passa pela ponte do app na Vercel, que repassa à Garmin e não guarda nada.</p>`;
 export function telaGarmin() {
-  const S = M.S, g = quandoGarmin(), z = corpo(), comFc = S.corridas.filter(c => c.fc).length, forca = S.treinos.filter(t => t.fc).length, sinal = S.sinais.at(-1);
-  const fontes = [['Corridas', 'Distância, tempo, ritmo e batimentos', comFc ? `${comFc}` : 'nada ainda'], ['Musculação', 'Dia, tempo e batimentos', forca ? `${forca}` : 'nada ainda'], ['Sono e coração', 'Sono, repouso e variação, para ajustar o dia', z ? 'hoje' : sinal ? dataCurta(sinal.d) : 'nada ainda'], ['Histórico', 'As atividades dos últimos 30 dias', '']];
-  return `${voltar()}<div class="m bl"><h1>Garmin Connect</h1><p>${g ? `Última busca ${/h/.test(g) ? `hoje, às ${g}` : `em ${g}`}. ` : ''}Os dados vão da Garmin direto para o seu iPhone, sem servidor.</p>
-  ${ui.busca === 2 ? '<button class="bt" disabled>Tudo em dia</button><button class="lk" data-a="denovo">Buscar de novo</button>' : ui.busca === 1 ? '<button class="bt" data-a="colargarmin">Colar o que chegou</button><button class="lk" data-a="denovo">O atalho não abriu</button>' : '<a class="bt" href="shortcuts://run-shortcut?name=Buscar%20Garmin" data-a="buscou">Buscar agora</a>'}
-  <p class="peq">São dois toques: o app Atalhos busca e copia; você volta e cola.</p>${ui.busca === 1 ? '' : '<div class="linkis"><button class="lk" data-a="colargarmin">Já copiei, colar</button><button class="lk" data-a="colarmaogarmin">Colar à mão</button></div>'}
-  ${g ? '' : '<div class="nota"><strong>Primeira vez?</strong> Monte o atalho, mais abaixo. Se algo vier diferente do esperado, o app avisa e nada do que você tem é trocado.</div>'}</div>
-  <section class="m bl"><h2>O que vem da Garmin</h2><div class="ls">${fontes.map(([n, s, q]) => `<div class="ln"><span><b>${n}</b><small>${s}</small></span><small>${q}</small></div>`).join('')}</div>${sinal ? '' : '<p class="peq">Sono e coração ainda não chegaram. Até lá, a tela Hoje segue o plano sem ajustar o treino pelo cansaço.</p>'}${sinal || comFc || forca ? '<button class="lk" data-a="apagarsinais">Apagar sono e coração</button>' : ''}</section>
+  const S = M.S, g = quandoGarmin(), l = liga(), on = ligada(), d = duvidas().n, z = corpo(), comFc = S.corridas.filter(c => c.fc).length, forca = S.treinos.filter(t => t.fc).length, sinal = S.sinais.at(-1);
+  const fontes = [['Corridas', 'Distância, tempo, ritmo e batimentos', comFc ? `${comFc}` : 'nada ainda'], ['Musculação', 'Dia, tempo e batimentos', forca ? `${forca}` : 'nada ainda'], ...(sinal ? [['Sono e coração', 'Sono, repouso e variação, para ajustar o dia', z ? 'hoje' : dataCurta(sinal.d)]] : [])];
+  return `${voltar()}<div class="m bl"><h1>Garmin Connect</h1>${on ? `<p>${g ? `Última busca ${/h/.test(g) ? `hoje, às ${g}` : `em ${g}`}. ` : ''}As corridas e a musculação do relógio entram sozinhas quando você abre o app.</p>
+  ${d ? `<button class="bt" data-a="conferirgarmin">Conferir ${d} ${d > 1 ? 'registros' : 'registro'}</button>` : ''}<button class="bt ${d ? 'vaz' : ''}" data-a="buscargarmin" ${buscando ? 'disabled' : ''}>${buscando ? 'Buscando…' : 'Buscar agora'}</button>${falhou && !buscando ? `<p class="peq"><strong>A última tentativa não deu certo.</strong> ${FALHA[falhou][1]}</p>` : ''}<button class="lk" data-a="trocarchave">Trocar a chave</button>`
+    : `${l ? '<div class="nota"><strong>A Garmin recusou a sua chave.</strong> Ela pode ter vencido. Crie outra e cole aqui.</div>' : '<p>Cole a sua chave da Garmin uma vez só. Depois, as corridas e a musculação do relógio entram sozinhas quando você abre o app.</p>'}${formChave('Ligar', l)}`}</div>
+  ${on && !falhou && !ui.atalho ? '' : `<div class="m bl"><details ${ui.atalho ? 'open' : ''}><summary>Buscar pelo atalho do iPhone</summary><p>O app Atalhos busca e copia; você volta e cola.</p><div class="bl"><a class="bt vaz" href="shortcuts://run-shortcut?name=Buscar%20Garmin" data-a="buscou">Rodar o atalho</a><button class="bt vaz" data-a="colargarmin">Colar o que chegou</button><button class="lk" data-a="colarmaogarmin">Colar à mão</button></div></details></div>`}
+  <section class="m bl"><h2>O que vem da Garmin</h2><div class="ls">${fontes.map(([n, s, q]) => `<div class="ln"><span><b>${n}</b><small>${s}</small></span><small>${q}</small></div>`).join('')}</div>${sinal || comFc || forca ? '<button class="lk" data-a="apagarsinais">Apagar sono e coração</button>' : ''}</section>
   <section class="m bl"><h2>Os treinos no relógio</h2><p>As corridas até 13 de fevereiro de 2027 estão no calendário do Garmin Connect, iguais às do plano. Na hora, é só escolher a do dia no relógio. Se você mudar dias ou distâncias aqui, lá ainda não muda sozinho. A musculação fica só aqui no app.</p></section>
   <section class="m bl"><h2>O que você continua marcando</h2><p>${C.carga ? 'Carga e repetições' : 'Repetições'} da musculação, refeições e cintura.</p></section>
-  <section class="m bl"><h2>Montar o atalho</h2><p>Uma vez só, uns 10 minutos no app Atalhos. Os nomes das ações podem variar um pouco conforme o iOS.</p>${passos(PASSOS_GARMIN())}</section>
   <section class="m bl"><h2>Sem a Garmin</h2><p>Dá para registrar a corrida à mão, na tela Corrida.</p></section>`;
 }
-const v = t => `<span class="var">${t}</span>`;
-const PASSOS_GARMIN = () => [
-  ['Crie a chave', 'Entre em <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">connect.garmin.com</a> e gere uma chave pessoal. Ela aparece uma vez só e tem prazo de validade. Cole a chave só no atalho: nunca aqui no app nem em conversa.'],
-  ['Crie o atalho', 'Abra Atalhos, toque em + e dê o nome Buscar Garmin, exatamente assim.'],
-  ['Guarde a chave', `Adicione uma ação Texto e cole a chave nela. Depois, Definir Variável com o nome ${v('Chave')}.`],
-  ['Prepare as datas', `Adicione Data (atual), Formatar Data no formato personalizado ${cod('yyyy-MM-dd')} e guarde como ${v('Hoje')}. Repita com Ajustar Data, tirando 30 dias, e guarde como ${v('De')}.`],
-  ['Peça o acesso', `Adicione Obter Conteúdo de URL, com o método POST e um cabeçalho Authorization com o valor ApiKey, um espaço e ${v('Chave')}:${cod(`${API}/personalapitoken-service/personal-api/personal-api-key/token`)}Guarde o resultado como ${v('Acesso')}. Ele vale 24 horas.`],
-  ['Busque os dados', `São quatro ações Obter Conteúdo de URL, com o método GET e o cabeçalho Authorization com o valor Bearer, um espaço e ${v('Acesso')}:${[`/activitylist-service/activities/search/activities?start=0&amp;limit=40&amp;startDate=${v('De')}`, `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${v('De')}&amp;endDate=${v('Hoje')}`, `/hrv-service/hrv/daily/${v('De')}/${v('Hoje')}`, `/usersummary-service/v2/dailysummaries?startDate=${v('De')}&amp;endDate=${v('Hoje')}`].map(u => cod(API + u)).join('')}`],
-  ['Copie', 'Adicione um Texto com os quatro resultados, um embaixo do outro, e Copiar para a Área de Transferência.'],
-  ['Teste', 'Rode uma vez e permita o acesso. Depois volte aqui e toque em Já copiei, colar.'],
-];
 const corrida = (c, i) => `<label class="traz"><input type="checkbox" name="c" value="${i}" ${c.marcar ? 'checked' : ''}><span><b>${R.num(c.km,2)} km em ${R.tempo(c.seg)}</b><small>${dataCurta(c.d)}, ${R.ritmo(c.seg/c.km)} por km${c.fc ? `, ${c.fc} bpm em média` : ''}${c.ja ? `. Troca o registro de ${R.num(c.ja.km,2)} km em ${R.tempo(c.ja.seg)}` : ''}</small></span></label>`;
-const treino = (t, i) => `<div class="trazt"><label class="traz"><input type="checkbox" name="t" value="${i}" checked><span><b>${nomeTreino(t.t)}${t.novo ? '' : ', batimentos'}</b><small>${dataCurta(t.d)}${t.novo ? `, ${Math.round((t.fim-t.ini)/6e4)} min, sem as séries` : ''}${t.fc ? `, ${t.fc} bpm em média` : ''}</small></span></label>${t.novo ? `<label class="campo">Qual foi?<select name="l${i}">${Object.keys(TREINOS).map(k => `<option value="${k}" ${k === t.t ? 'selected' : ''}>${nomeTreino(k)}, ${TREINOS[k].foco.toLowerCase()}</option>`).join('')}</select></label>` : ''}</div>`;
+const treino = (t, i) => `<div class="trazt"><label class="traz"><input type="checkbox" name="t" value="${i}" ${t.tirada || t.pede ? '' : 'checked'}><span><b>${nomeTreino(t.t)}${t.novo ? '' : ', batimentos'}</b><small>${dataCurta(t.d)}${t.novo ? `, ${Math.round((t.fim-t.ini)/6e4)} min, sem as séries` : ''}${t.fc ? `, ${t.fc} bpm em média` : ''}</small></span></label>${t.novo ? `<label class="campo">Qual foi?<select name="l${i}">${Object.keys(TREINOS).map(k => `<option value="${k}" ${k === t.t ? 'selected' : ''}>${nomeTreino(k)}, ${TREINOS[k].foco.toLowerCase()}</option>`).join('')}</select></label>` : ''}</div>`;
 // Treinos de força que não entram, com o motivo, para a pessoa não achar que já estão no app.
-const MOTIVO = { curto:'durou 10 minutos ou menos', dia:'já entra outro treino nesse dia', semana:'a semana já tem todos os treinos do plano' };
+const MOTIVO = { curto:'durou 10 minutos ou menos', dia:'já entra outro treino nesse dia', semana:'a semana já tem todos os treinos do plano', aberto:'o treino desse dia ainda está aberto no app' };
 const ficaram = l => l.length > 3 ? `Não entraram ${l.length} treinos de força: curtos demais, no mesmo dia de outro ou em semana já completa. ` : l.length ? `Não entrou: ${l.map(x => `musculação de ${dataCurta(x.d)}, porque ${MOTIVO[x.por]}`).join('; ')}. ` : '';
+// O que a pessoa escolhe trazer. O que ela deixa desmarcado, a busca automática não traz.
+const escolher = (r, titulo, topo, fim = '') => { lido = { corridas:r.corridas, treinos:r.treinos }; folha(`<h2>${titulo}</h2>${topo ? `<p>${topo}</p>` : ''}<form data-f="trazer" class="fo">${r.corridas.length ? `<fieldset><legend>Corridas</legend>${r.corridas.map(corrida).join('')}</fieldset>` : ''}${r.treinos.length ? `<fieldset><legend>Musculação</legend>${r.treinos.map(treino).join('')}</fieldset>` : ''}<button class="bt">Trazer o que está marcado</button>${fim}</form>`); };
+const nada = (titulo, texto) => folha(`<h2>${titulo}</h2><p>${texto}</p><button class="bt" data-a="fechar">Fechar</button>`);
 // extra: aviso do que já entrou sem precisar de confirmação, como sono e coração.
 function chegou(dados, extra = '') {
-  const r = cruzar(dados, M.S, letraPara); lido = { ...r }; extra += ficaram(r.fora);
-  if (!r.corridas.length && !r.treinos.length) return folha(`<h2>${extra ? 'Busca recebida' : 'Nada novo'}</h2><p>${extra}${r.fora.length ? (r.fora.length < dados.corridas.length + (dados.forca?.length || 0) ? 'O resto do que veio já está no app.' : '') : dados.corridas.length || dados.forca.length ? 'As corridas e os treinos que vieram já estão no app.' : 'Não veio nenhuma corrida de pelo menos 900 metros nem treino de força.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
-  folha(`<h2>Trazer para o app</h2>${extra ? `<p>${extra}</p>` : ''}<form data-f="trazer" class="fo">${r.corridas.length ? `<fieldset><legend>Corridas</legend>${r.corridas.map(corrida).join('')}</fieldset>` : ''}${r.treinos.length ? `<fieldset><legend>Musculação</legend>${r.treinos.map(treino).join('')}</fieldset>` : ''}<button class="bt">Trazer o que está marcado</button></form>`);
+  const r = cruzar(dados, M.S, letraPara), veio = dados.corridas.length + dados.forca.length; extra += ficaram(r.fora);
+  if (r.corridas.length || r.treinos.length) return escolher(r, 'Trazer para o app', extra);
+  nada(extra ? 'Busca recebida' : 'Nada novo', `${extra}${r.fora.length ? (r.fora.length < veio ? 'O resto do que veio já está no app.' : '') : veio ? 'As corridas e os treinos que vieram já estão no app.' : 'Não veio nenhuma corrida de pelo menos 900 metros nem treino de força.'}`);
 }
 // Bem mais do que o atalho gera: é outra coisa copiada por engano, e ler deixaria a tela lenta.
-const GRANDE = 1e7, demais = t => t.length > GRANDE && !folha('<h2>Veio texto demais</h2><p>O que está copiado é muito maior do que o atalho gera, então não li. Rode o atalho e cole de novo.</p><button class="bt" data-a="fechar">Fechar</button>');
+const GRANDE = 1e7, demais = t => t.length > GRANDE && !nada('Veio texto demais', 'O que está copiado é muito maior do que o atalho gera, então não li. Rode o atalho e cole de novo.');
 // Sono e coração entram direto, porque não trocam nada que a pessoa digitou. Corridas e treinos passam pela conferência.
 function receberGarmin(txt) {
   if (demais(txt)) return;
-  const g = lerGarmin(txt), S = M.S; if (!g.atividades && !g.sinais.length) {
-    const [t, x] = !txt.trim() ? ['Nada para colar', 'A área de transferência está vazia. Rode o atalho Buscar Garmin e cole de novo.'] : g.erro === 'chave' ? ['A Garmin recusou a chave', 'Ela pode ter vencido ou estar incompleta. Crie outra no Garmin Connect e troque só no atalho.'] : g.erro === 'limite' ? ['A Garmin pediu uma pausa', 'Foram muitas buscas seguidas. Espere alguns minutos e tente de novo.']
-      : g.blocos ? ['A Garmin respondeu sem dados', 'Não veio nenhuma atividade, sono nem coração. Confira as datas e os endereços no atalho e sincronize o relógio com o celular.'] : ['Não é a resposta da Garmin', 'O que está copiado não tem os dados que o atalho Buscar Garmin traz. Rode o atalho e cole de novo.'];
-    return folha(`<h2>${t}</h2><p>${x}</p><button class="bt" data-a="fechar">Fechar</button>`);
-  }
-  S.sinais = juntarSinais(S.sinais, g.sinais); S.garmin = Date.now(); salvar();
+  const S = M.S, g = semLimpos(lerGarmin(txt), S.limpo); if (!g.atividades && !g.sinais.length) return nada(...(!txt.trim() ? ['Nada para colar', 'A área de transferência está vazia. Rode o atalho Buscar Garmin e cole de novo.'] : g.erro === 'chave' ? ['A Garmin recusou a chave', 'Ela pode ter vencido ou estar incompleta. Crie outra no Garmin Connect e troque no atalho.'] : g.erro === 'limite' ? ['A Garmin pediu uma pausa', 'Foram muitas buscas seguidas. Espere alguns minutos e tente de novo.']
+    : g.blocos ? ['A Garmin respondeu sem dados', 'Não veio nenhuma atividade, sono nem coração. Confira as datas e os endereços no atalho e sincronize o relógio com o celular.'] : ['Não é a resposta da Garmin', 'O que está copiado não tem os dados que o atalho Buscar Garmin traz. Rode o atalho e cole de novo.']));
+  S.sinais = juntarSinais(S.sinais, g.sinais); S.garmin = Date.now(); salvar(); A.desenhar();
   chegou(g, [g.sinais.length && `Entraram sono e coração de ${g.sinais.length} ${g.sinais.length > 1 ? 'dias' : 'dia'}. `, g.falhas && 'A busca veio incompleta: a Garmin recusou uma parte. Tente de novo mais tarde. '].filter(Boolean).join(''));
-  // "Tudo em dia" só quando não sobrou nada para a pessoa confirmar.
-  lido.falhas = g.falhas; ui.busca = g.falhas || lido.corridas.length || lido.treinos.length ? 0 : 2; A.desenhar();
 }
-function trazer(f) {
-  const S = M.S, cs = f.getAll('c').map(i => lido.corridas[i]), ts = f.getAll('t').map(i => { const t = lido.treinos[i], l = f.get(`l${i}`); return t.novo && TREINOS[l] ? { ...t, t:l } : t; }); if (!cs.length && !ts.length) return A.erroFolha('Marque pelo menos um.');
-  for (const c of cs) A.guardar(S.corridas, { d:c.d, km:c.km, seg:c.seg, ini:c.ini, ...(c.fc ? { fc:c.fc, fcmax:c.fcmax } : {}) });
-  for (const t of ts) { if (t.novo) { S.treinos.push({ id:t.ini, d:t.d, t:t.t, ini:t.ini, fim:t.fim, log:[], saude:1, ...(t.fc ? { fc:t.fc, fcmax:t.fcmax } : {}) }); S.treinos.sort((a, b) => a.ini-b.ini); } else Object.assign(S.treinos.find(x => x.id === t.id), { fc:t.fc, fcmax:t.fcmax }); }
-  if (!lido.falhas) ui.busca = 2; lido = null; salvar(); fechar(); A.desenhar(); const n = cs.length+ts.length;
-  // Correu mais rápido que o tempo cadastrado? Oferece ritmos novos.
-  const m = marcas(S.corridas, hoje()), ex = semTempos(C), p = { cinco:C.marca[5], dez:C.marca[10] }; let melhor = false; if (m.cinco && (!p.cinco || m.cinco < p.cinco-10)) { p.cinco = m.cinco; melhor = true; } if (m.dez && (!p.dez || m.dez < p.dez-20)) { p.dez = m.dez; melhor = true; }
+// Grava corridas e treinos que vieram do relógio.
+function gravar(cs, ts) {
+  const S = M.S; for (const c of cs) A.guardar(S.corridas, { d:c.d, km:c.km, seg:c.seg, ini:c.ini, ...(c.fc ? { fc:c.fc, fcmax:c.fcmax } : {}) });
+  for (const t of ts) { const ja = S.treinos.find(x => x.id === (t.novo ? t.ini : t.id)); if (ja) Object.assign(ja, t.novo ? { t:t.t } : { fc:t.fc, fcmax:t.fcmax }); else if (t.novo) { S.treinos.push({ id:t.ini, d:t.d, t:t.t, ini:t.ini, fim:t.fim, log:[], saude:1, ...(t.fc ? { fc:t.fc, fcmax:t.fcmax } : {}) }); S.treinos.sort((a, b) => a.ini-b.ini); } }
+}
+// A pessoa não quis: vale para o dia todo, e não só para esta atividade. Senão, outra menor do mesmo dia apareceria no lugar.
+const recusar = (tipo, x) => tirar(M.S, tipo, ateAgora(x.d));
+// Uma das corridas que acabaram de entrar foi mais rápida que o tempo cadastrado? Oferece ritmos novos. As de antes já tiveram a vez delas.
+function melhorou(cs, fala) {
+  const m = marcas(cs, hoje()), ex = semTempos(C), p = { cinco:C.marca[5], dez:C.marca[10] }; let melhor = false; if (m.cinco && (!p.cinco || m.cinco < p.cinco-10)) { p.cinco = m.cinco; melhor = true; } if (m.dez && (!p.dez || m.dez < p.dez-20)) { p.dez = m.dez; melhor = true; }
   // O exemplo só serve de comparação: vai para a proposta apenas o tempo que veio de uma corrida.
   if (ex) { if (p.cinco !== m.cinco) delete p.cinco; if (p.dez !== m.dez) delete p.dez; }
   if (melhor && p.cinco && p.dez && p.dez < p.cinco*2) { if (m.dez === p.dez) delete p.cinco; else delete p.dez; }
-  if (melhor && tentar([{ op:'marca', p }], `${n > 1 ? `${n} registros entraram` : 'Registro salvo'}. Você correu mais rápido que o tempo ${ex ? 'de exemplo, então dá para calcular os seus ritmos' : 'cadastrado, então dá para atualizar os ritmos'}.`)) return;
-  avisar(n > 1 ? `${n} registros entraram.` : 'Registro salvo.');
+  // Tempo impossível, como o de um GPS que falhou, não vira proposta nem mensagem de recusa.
+  try { if (melhor) propor(C, [{ op:'marca', p }], hoje()); } catch (e) { if (!(e instanceof Recusa)) throw e; return false; }
+  return melhor && tentar([{ op:'marca', p }], `${fala} Você correu mais rápido que o tempo ${ex ? 'de exemplo, então dá para calcular os seus ritmos' : 'cadastrado, então dá para atualizar os ritmos'}.`);
 }
-let rodou = false;
+function trazer(f) {
+  const S = M.S, cs = f.getAll('c').map(i => lido.corridas[i]), ts = f.getAll('t').map(i => { const t = lido.treinos[i], l = f.get(`l${i}`); return t.novo && TREINOS[l] ? { ...t, t:l } : t; }); if (!cs.length && !ts.length) return A.erroFolha('Marque pelo menos um.');
+  gravar(cs, ts); lido.corridas.forEach((c, i) => { if (!f.getAll('c').includes(`${i}`)) recusar('c', c); }); lido.treinos.forEach((t, i) => { if (!f.getAll('t').includes(`${i}`)) recusar('t', t); });
+  lido = null; salvar(); fechar(); A.desenhar(); const n = cs.length+ts.length, fala = n > 1 ? `${n} registros entraram.` : 'Registro salvo.'; if (!melhorou(cs, fala)) avisar(fala);
+}
 export const colarDepois = () => { if (rodou && ui.aba === 'garmin') { rodou = false; avisar('Atalho pronto? Toque em Colar o que chegou.'); } };
+let rodou = false;
+
+// ---------- a busca pela ponte ----------
+const inicioBusca = () => R.somaDias(hoje(), -30), minuscula = s => s[0].toLowerCase()+s.slice(1);
+const FALHA = { chave:['A Garmin recusou a chave', 'Ela pode ter vencido, sido apagada ou vindo incompleta. Crie outra no Garmin Connect e cole aqui.'], limite:['A Garmin pediu uma pausa', 'Foram muitas buscas seguidas. Espere uma hora e tente de novo.'], rede:['Sem resposta', 'Não consegui falar com a ponte do app. Veja se o iPhone está com internet e tente de novo.'], garmin:['A Garmin não respondeu', 'Tente de novo daqui a alguns minutos. Se continuar assim, use o atalho do iPhone.'] };
+FALHA.barrada = ['A Garmin não aceitou a busca', 'Pode ser passageiro: tente mais tarde. Se continuar assim, a chave pode ter vencido. Crie outra no Garmin Connect e toque em Trocar a chave.'];
+// O que fica guardado depois de cada busca. O acesso novo vem até junto de um erro, e aproveitá-lo poupa a chave. espera: ficou algo para conferir.
+const lembrar = (l, r) => porLiga({ chave:l.chave, desde:l.desde, espera:l.espera, acesso:r.acesso || (['chave','barrada'].includes(r.erro) ? undefined : l.acesso), vence:r.acesso ? Date.now() + 23*HORA : l.vence, recusada:r.erro === 'chave' || undefined, pausa:r.erro === 'limite' ? Date.now() + HORA : undefined });
+let naFila = false;
+// sozinho: foi o app que buscou, ao abrir. Aí ele só fala se entrou alguma coisa ou se a chave foi recusada.
+async function buscarNaPonte(sozinho) {
+  const l = liga(); if (!l) return A.desenhar(); if (buscando) { buscando.sozinho &&= sozinho; return A.desenhar(); }
+  const b = buscando = { sozinho }; tentou = Date.now(); if (ui.aba === 'garmin') A.quandoLivre(A.desenhar);
+  let r = await buscar(l, inicioBusca()); if (r.erro === 'rede' && b.sozinho) { await new Promise(ok => setTimeout(ok, 4000)); r = await buscar(l, inicioBusca()); } // o iPhone pode ainda estar voltando para a rede
+  buscando = null; r.quando = Date.now(); naFila = true; const mesma = () => liga()?.chave === l.chave; if (mesma()) lembrar(l, r);
+  // Os registros só mudam quando a pessoa termina o que está fazendo: ela pode estar conferindo justamente esses.
+  A.quandoLivre(() => {
+    naFila = false; const vale = mesma(); if (vale && !r.erro) return receberBusca(r, b.sozinho); // se não vale, ela desligou ou trocou a chave no meio
+    if (vale) falhou = FALHA[r.erro] ? r.erro : 'garmin'; if (['hoje','garmin'].includes(ui.aba)) A.desenhar(); if (vale && !b.sozinho) nada(...FALHA[falhou]);
+  });
+}
+// titulo: a chave acabou de ser ligada.
+function receberBusca(r, sozinho, titulo = '') {
+  const S = M.S, g = semLimpos(lerGarmin(JSON.stringify(r.atividades)), S.limpo), c = cruzar(g, S, letraPara, false), { corridas, treinos } = separar(c, certo, liga()?.desde).entra, n = corridas.length + treinos.length;
+  gravar(corridas, treinos); S.garmin = r.quando; ui.lido = g; falhou = ''; salvar(); const d = duvidas().n; porLiga({ ...liga(), espera:d > 0 || undefined });
+  const entrou = n > 3 ? `Da Garmin: ${n} registros.` : n ? `Da Garmin: ${juntar([...corridas, ...treinos].sort((x, y) => x.ini - y.ini).map(x => x.km ? `corrida de ${R.num(x.km,2)}\u00a0km` : `${x.novo ? '' : 'batimentos da '}${minuscula(nomeTreino(x.t))}`))}.` : '', fala = [titulo && 'Daqui para a frente, os treinos do relógio entram sozinhos.', entrou].filter(Boolean).join(' ');
+  if (titulo || ['hoje','garmin'].includes(ui.aba) || (n && !['ajustar','perfil','estudos'].includes(ui.aba))) A.desenhar(); if (n && melhorou(corridas, entrou)) return; if (sozinho) return entrou && avisar(entrou);
+  if (d) return conferir(fala, titulo || undefined); const fora = ficaram(c.fora); fora || titulo ? nada(titulo || 'Busca recebida', [fala, fora, titulo && !n && 'O que está na Garmin já está aqui.'].filter(Boolean).join(' ')) : avisar(entrou || 'Nada novo na Garmin.');
+}
+// O que espera conferência fica só na memória: se o app foi fechado, busca de novo sem contar os 5 minutos. Durante o treino, não busca.
+export function buscarSozinho() {
+  const l = liga(), t = Date.now(), perto = (x, ms) => Math.abs(t - (x || 0)) < ms; if (!l || l.recusada || l.pausa > t || navigator.onLine === false || naFila || ui.aba === 'sessao' || perto(tentou, 6e4) || (perto(M.S.garmin, 3e5) && !(l.espera && !ui.lido))) return;
+  buscarNaPonte(true);
+}
+function conferir(antes = '', titulo = 'Conferir') {
+  const d = duvidas(), desde = liga()?.desde || 0, l = [...d.corridas, ...d.treinos]; if (!d.n) return A.desenhar();
+  const porque = [antes, l.some(x => x.ini < desde) && 'O que é de antes de ligar a Garmin só entra com o seu sim.', l.some(x => x.ini >= desde && x.pede && !x.ja) && 'Você apagou um registro nesse dia: marque se este deve entrar.', d.corridas.some(c => c.ja) && 'Onde já há uma corrida sua, marque para trocar pela do relógio.', d.treinos.some(t => t.novo) && 'Confira também qual foi cada treino.'];
+  escolher(d, titulo, porque.filter(Boolean).join(' '), '<button type="button" class="bt vaz" data-a="deixargarmin">Deixar como está</button>');
+}
+// A chave só fica guardada depois que a Garmin aceita. O que é de antes de ligar passa pela conferência; dali em diante, entra sozinho.
+async function ligarGarmin(el, chave) {
+  const bot = $('.bt', el), rotulo = bot.textContent, erro = t => { bot.disabled = false; bot.textContent = rotulo; el.isConnected && (!$('#folha').open || el.closest('#folha')) ? A.erroFolha(t) : avisar(t); };
+  if (bot.disabled) return; if (!chaveCerta(chave)) return erro('Isso não parece uma chave inteira. Copie de novo, sem espaços.');
+  document.activeElement?.blur(); bot.disabled = true; bot.textContent = 'Conferindo…'; $('.erro', el)?.remove();
+  const r = await buscar({ chave }, inicioBusca()); if (r.erro) return erro((FALHA[r.erro] || FALHA.garmin).join('. '));
+  r.quando = Date.now(); if (!lembrar({ chave, desde:liga()?.desde || r.quando }, r)) return erro('Não consegui guardar a chave neste aparelho. Veja se há espaço livre.');
+  if (el.isConnected) { el.reset(); if (el.closest('#folha')) fechar(); } A.quandoLivre(() => liga()?.chave === chave && receberBusca(r, false, 'Garmin ligada'));
+}
 
 // ---------- ações ----------
 export const acoesAjuste = {
@@ -234,7 +278,7 @@ export const acoesAjuste = {
   aj:k => { const [n, ...r] = k.split('|'); ABRE[n]?.(r.join('|') || undefined); },
   aplicarajuste:() => {
     if (!previa) return; const S = M.S, { c, txt, apagar, pedido } = previa, entrada = ui.aba === 'perfil', plano = c.carga === C.carga; previa = null; if (c.perfil) S.visto = hoje();
-    if (apagar) { S.hist = semPerfil(S.hist, TITULO.perfil); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); semCoracao(S); S.garmin = null; if (ilegivel) ilegivel.cru = null; try { localStorage.removeItem(ANTIGA); localStorage.removeItem(ESTRAGADA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
+    if (apagar) { S.hist = semPerfil(S.hist, TITULO.perfil); S.cfg = arrumar(c); aplicar(S.cfg); S.visto = hoje(); semCoracao(S); S.garmin = null; S.limpo = Date.now(); porLiga(null); ui.lido = null; if (ilegivel) ilegivel.cru = null; try { localStorage.removeItem(ANTIGA); localStorage.removeItem(ESTRAGADA); } catch {} salvar(); fechar(); entrada ? A.ir(ui.antes || 'hoje') : A.desenhar(); return avisar('Dados apagados deste aparelho.'); }
     ajustar(c, txt); fechar(); if (pedido) { ui.prox = pedido.alcance === 'semana' && pedido.seg > R.segunda(hoje()); A.ir('semana'); } else entrada ? A.ir(ui.antes || 'comida') : A.desenhar(); avisar(M.S.sessao && plano ? 'Plano atualizado. O treino aberto continua como começou.' : 'Plano atualizado. Dá para desfazer em Ajustar.'); },
   sairperfil:() => A.ir(ui.antes || 'hoje'),
   pularperfil:() => { M.S.visto = hoje(); salvar(); A.ir('hoje'); avisar('Para preencher depois: Evolução, Ajustar plano, Seus dados.'); },
@@ -257,19 +301,21 @@ export const acoesAjuste = {
   naocomo:a => tentar([{ op:'nao_como', p:{ alimentos:[...C.fora, a] } }]),
   tirasup:id => tentar([{ op:'suplemento', p:{ acao:'remover', id } }]),
   calibrar:n => tentar([{ op:'calorias', p:{ delta:+n } }], 'Calculado pela diferença entre a queda do seu peso e a esperada na dieta.'),
-  apagarsinais:() => folha(`<h2>Apagar sono e coração?</h2><p>Saem deste aparelho o sono, o coração e os batimentos de cada corrida e treino. As corridas e os treinos ficam, e o gráfico Fôlego recomeça do zero.</p><p class="peq">Cópias de segurança já salvas não mudam.${estragada() ? ' Os registros antigos com defeito também não: apague em Evolução.' : ''} Se você buscar de novo na Garmin, os dados dos últimos dias voltam.</p><button class="bt" data-a="apagarsinaisja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>`),
+  apagarsinais:() => folha(`<h2>Apagar sono e coração?</h2><p>Saem deste aparelho o sono, o coração e os batimentos de cada corrida e treino. As corridas e os treinos ficam, e o gráfico Fôlego recomeça do zero.</p><p class="peq">Cópias de segurança já salvas não mudam.${estragada() ? ' Os registros antigos com defeito também não: apague em Evolução.' : ''} O que já está aqui não ganha batimentos de novo; os próximos treinos, sim.</p><button class="bt" data-a="apagarsinaisja">Apagar</button><button class="bt vaz" data-a="fechar">Manter</button>`),
   // A cópia que o app guardou da versão antiga também tem batimentos.
-  apagarsinaisja:() => { semCoracao(M.S); try { const v = localStorage.getItem(ANTIGA); if (v) localStorage.setItem(ANTIGA, JSON.stringify(semCoracao(JSON.parse(v)))); } catch {} salvar(); fechar(); A.desenhar(); avisar('Sono, coração e batimentos apagados.'); },
-  // O link abre o app Atalhos; a tela só troca de botão depois, para o toque não se perder no iPhone.
-  buscou:() => { rodou = true; setTimeout(() => { ui.busca = 1; A.desenhar(); }, 600); },
-  denovo:() => { ui.busca = 0; A.desenhar(); },
+  apagarsinaisja:() => { semCoracao(M.S); M.S.limpo = Date.now(); if (ui.lido) ui.lido = semLimpos(ui.lido, M.S.limpo); try { const v = localStorage.getItem(ANTIGA); if (v) localStorage.setItem(ANTIGA, JSON.stringify(semCoracao(JSON.parse(v)))); } catch {} salvar(); fechar(); A.desenhar(); avisar('Sono, coração e batimentos apagados.'); },
+  buscou:() => { rodou = ui.atalho = true; },
+  buscargarmin:() => buscarNaPonte(false), conferirgarmin:() => conferir(),
+  deixargarmin:() => { if (!lido) return fechar(); for (const c of lido.corridas) recusar('c', c); for (const t of lido.treinos) recusar('t', t); lido = null; salvar(); fechar(); A.desenhar(); },
+  trocarchave:() => folha(`<h2>Trocar a chave</h2>${formChave('Trocar', true)}<button class="lk" data-a="desligargarmin">Desligar a Garmin neste aparelho</button>`),
+  desligargarmin:() => { porLiga(null); ui.lido = null; falhou = ''; fechar(); A.desenhar(); avisar('Garmin desligada. A chave saiu deste aparelho.'); },
   colargarmin:async () => { let t; try { t = await navigator.clipboard.readText(); } catch { return acoesAjuste.colarmaogarmin(); } receberGarmin(t); },
   colarmaogarmin:() => folha('<h2>Colar à mão</h2><p>Toque no campo, segure e escolha Colar.</p><form data-f="colargarmin" class="fo"><label class="campo">Resposta da Garmin<textarea name="t" rows="5" required></textarea></label><button class="bt">Ler</button></form>'),
 };
 export function enviarAjuste(el) {
-  const k = el.dataset.f, f = new FormData(el); if (!['op','pedido','colargarmin','trazer'].includes(k)) return false;
+  const k = el.dataset.f, f = new FormData(el); if (!['op','pedido','colargarmin','trazer','ligar'].includes(k)) return false;
   if (k === 'pedido') { document.activeElement?.blur(); pedir(f.get('t') || ''); }
   if (k === 'op') tentar([{ op:el.dataset.op, p:LER[el.dataset.op](f) }]);
-  if (k === 'colargarmin') receberGarmin(f.get('t') || ''); if (k === 'trazer') trazer(f);
+  if (k === 'colargarmin') receberGarmin(f.get('t') || ''); if (k === 'trazer') trazer(f); if (k === 'ligar') ligarGarmin(el, String(f.get('chave') || '').trim());
   return true;
 }

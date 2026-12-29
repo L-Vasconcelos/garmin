@@ -1,13 +1,14 @@
 // Formato dos dados guardados: leitura de versões antigas e conferência da cópia de segurança. Sem tela, para os testes cobrirem tudo.
 import { LETRAS, arrumar, montar, eAntigo, inicioPara } from './plano.js';
 
-export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], sinais:[], dias:{}, opc:{}, sessao:null, backup:null, visto:null, adiado:null, garmin:null };
+export const VAZIO = { v:1, cfg:null, hist:[], pesos:[], cinturas:[], treinos:[], corridas:[], sinais:[], dias:{}, opc:{}, sessao:null, backup:null, visto:null, adiado:null, garmin:null, tirados:[], limpo:null };
 // Cada parte no formato certo: lista é lista, dia é objeto. O que veio com outro formato começa vazio, em vez de travar as telas.
 const objeto = x => !!x && typeof x === 'object' && !Array.isArray(x);
 export function inteiro(x) {
   const S = { ...structuredClone(VAZIO), ...(objeto(x) ? x : {}) };
   for (const k of ['hist','pesos','cinturas','treinos','corridas','sinais']) if (!Array.isArray(S[k])) S[k] = []; else if (S[k].some(y => !objeto(y))) S[k] = S[k].filter(objeto);
   for (const k of ['cfg','sessao']) if (S[k] && !objeto(S[k])) S[k] = null; for (const k of ['visto','adiado','backup']) if (S[k] && typeof S[k] !== 'string') S[k] = null;
+  S.tirados = (Array.isArray(S.tirados) ? S.tirados : []).filter(x => Array.isArray(x) && x.length === 3 && ['c','t','c?','t?'].includes(x[0]) && n(x[1]) && n(x[2])); S.limpo = n(S.limpo) ? S.limpo : null;
   S.opc = objeto(S.opc) ? S.opc : {}; S.dias = objeto(S.dias) ? Object.fromEntries(Object.entries(S.dias).filter(([, d]) => objeto(d)).map(([k, d]) => [k, { ...d, ref:objeto(d.ref) ? d.ref : {}, sup:objeto(d.sup) ? d.sup : {}, opc:objeto(d.opc) ? d.opc : {} }])) : {};
   return S;
 }
