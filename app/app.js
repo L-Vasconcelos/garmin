@@ -4,13 +4,16 @@ import * as R from './regras.js';
 import { propor, Recusa } from './ajustes.js';
 import { telaAjustar, telaIphone, telaGarmin, telaPerfil, telaMontar, acoesAjuste, enviarAjuste, colarDepois } from './telas-ajustar.js';
 import { validar } from './copia.js';
-import { M, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, seriesHoje, avisar, folha, fechar, encher,
+import { M, ajustar, daSessao, ui, $, esc, ABAS, REF, salvar, hoje, dataCurta, ic, doDia, ag, perfil, prato, corridaFeita, corridaDo, seriesHoje, avisar, folha, fechar, encher,
   telaHoje, telaSemana, telaTreino, telaSessao, telaCorrida, telaComida, telaEvolucao, telaEstudos } from './telas.js';
 
 const TELAS = { hoje:telaHoje, semana:telaSemana, comida:telaComida, evolucao:telaEvolucao, treino:telaTreino, corrida:telaCorrida, estudos:telaEstudos, garmin:telaGarmin, ajustar:telaAjustar, iphone:telaIphone, perfil:telaPerfil, montar:telaMontar };
 const FUNDO = '#E9ECEE', AZUL = '#2340C7';
 
+// Na sessão, os botões mudam de função no mesmo lugar da tela. Logo depois de cada troca, um segundo toque não vale.
+let trocou = 0; const RAPIDO = ['feita','pular','voltar'];
 function desenhar(topo) {
+  if (ui.aba === 'sessao') trocou = performance.now();
   const S = M.S; if (ui.aba === 'sessao' && !S.sessao) ui.aba = 'treino';
   // Nas telas de dentro, a aba marcada é a de onde a pessoa veio. Perfil, questionário e treino aberto ocupam a tela toda.
   const foco = ['sessao','perfil','montar'].includes(ui.aba), descansa = ui.aba === 'sessao' && !!S.sessao.desc, tela = $('#tela'), aba = ABAS[ui.aba] ? ui.aba : ui.de;
@@ -68,16 +71,22 @@ function terminar() {
   const maior = l => Math.max(0, ...l.map(x => x.kg || 0));
   const sobe = [...new Set(log.map(x => x.ex))].filter(e => { const u = R.ultimaVez(S.treinos, e); return u && maior(log.filter(x => x.ex===e)) > maior(u.s); });
   const x = { id:z.ini, d:R.iso(new Date(z.ini)), t:z.t, ini:z.ini, fim:Date.now(), log };
-  S.treinos.push(x); S.sessao = null; ui.dia = hoje(); salvar(); ir('hoje');
+  S.treinos.push(x); S.sessao = null; ui.dia = hoje(); const ok = salvar(); ir('hoje');
   const ton = log.reduce((s, y) => s+(y.kg||0)*y.reps*(EX[y.ex].u==='hal' ? 2 : 1), 0);
-  folha(`<h2>${nomeTreino(x.t)} feita</h2><p>Duração: ${Math.max(1, Math.round((x.fim-x.ini)/6e4))} min. Séries: ${log.length}${ton ? `. Carga total: ${R.num(ton,0)} kg` : ''}.</p>${sobe.length ? `<p><strong>Subiu carga em:</strong> ${sobe.map(e => EX[e].n.toLowerCase()).join(', ')}.</p>` : ''}<button class="bt" data-a="fechar">Fechar</button>`);
+  folha(`<h2>${nomeTreino(x.t)} feita</h2>${ok ? '' : '<p class="erro" role="alert">Não foi salvo: ao fechar o app, este treino se perde. Libere espaço no iPhone antes de fechar.</p>'}<p>Duração: ${Math.max(1, Math.round((x.fim-x.ini)/6e4))} min. Séries: ${log.length}${ton ? `. Carga total: ${R.num(ton,0)} kg` : ''}.</p>${sobe.length ? `<p><strong>Subiu carga em:</strong> ${sobe.map(e => EX[e].n.toLowerCase()).join(', ')}.</p>` : ''}<button class="bt" data-a="fechar">Fechar</button>`);
 }
 
 // ---------- corrida ----------
 const formCorrida = d => {
-  const c = d && corridaFeita(d), a = d && ag(d).corrida, dia = d && d <= hoje() ? d : hoje();
-  folha(`<h2>${c ? 'Corrida de '+dataCurta(d) : 'Registrar corrida'}</h2><form data-f="corrida" style="display:grid;gap:14px"><label class="campo">Dia<input type="date" name="d" value="${dia}" max="${hoje()}" required></label><label class="campo">Distância (km)<input name="km" inputmode="decimal" autocomplete="off" value="${c ? R.num(c.km,2) : a ? R.num(a.km) : ''}" required></label><div class="dupla"><label class="campo">Minutos<input name="min" inputmode="numeric" autocomplete="off" value="${c ? Math.floor(c.seg/60) : ''}" required></label><label class="campo">Segundos<input name="seg" inputmode="numeric" autocomplete="off" value="${c ? c.seg%60 : ''}" placeholder="0"></label></div><button class="bt">Salvar</button>${c ? `<button type="button" class="lk" data-a="apagarcorrida" data-v="${d}">Apagar esta corrida</button>` : ''}</form>`);
+  const c = d && corridaFeita(d), a = d && corridaDo(d), dia = d && d <= hoje() ? d : hoje();
+  folha(`<h2>${c ? 'Corrida de '+dataCurta(d) : 'Registrar corrida'}</h2><form data-f="corrida" style="display:grid;gap:14px"><input type="hidden" name="de" value="${c ? d : ''}"><label class="campo">Dia<input type="date" name="d" value="${dia}" max="${hoje()}" required></label><label class="campo">Distância (km)<input name="km" inputmode="decimal" autocomplete="off" value="${c ? R.num(c.km,2) : a ? R.num(a.km) : ''}" required></label><div class="dupla"><label class="campo">Minutos<input name="min" inputmode="numeric" autocomplete="off" value="${c ? Math.floor(c.seg/60) : ''}" required></label><label class="campo">Segundos<input name="seg" inputmode="numeric" autocomplete="off" value="${c ? c.seg%60 : ''}" placeholder="0"></label></div><button class="bt">Salvar</button>${c ? `<button type="button" class="lk" data-a="apagarcorrida" data-v="${d}">Apagar esta corrida</button>` : ''}</form>`);
 };
+// de: dia do registro que está sendo corrigido. Mudar a data move a corrida, sem deixar uma cópia no dia antigo.
+let pendente = null;
+function gravarCorrida({ nova, de }) {
+  if (de && de !== nova.d) M.S.corridas = M.S.corridas.filter(x => x.d !== de);
+  guardar(M.S.corridas, nova); pendente = null; salvar(); fechar(); desenhar(); avisar(`${R.num(nova.km,2)} km a ${R.ritmo(nova.seg/nova.km)} por km.`);
+}
 const guardar = (l, x) => { const i = l.findIndex(y => y.d === x.d); if (i >= 0) l[i] = x; else { l.push(x); l.sort((a, b) => a.d < b.d ? -1 : 1); } };
 
 // ---------- cópia de segurança ----------
@@ -133,9 +142,12 @@ const acoes = {
   sair:() => folha(`<h2>Sair do treino?</h2><button class="bt" data-a="pausar">Pausar e voltar depois</button>${M.S.sessao.log.some(x => x.reps) ? '<button class="bt vaz" data-a="encerrar">Encerrar e salvar o que fiz</button>' : ''}<button class="lk" data-a="descartar">Descartar este treino</button>`),
   pausar:() => { fechar(); apagar(); ui.dia = hoje(); ir('hoje'); },
   encerrar:() => { fechar(); terminar(); },
-  descartar:() => { fechar(); apagar(); M.S.sessao = null; salvar(); ir('treino'); },
+  descartar:() => { const n = M.S.sessao.log.filter(x => x.reps).length; if (!n) return acoes.descartarja(); folha(`<h2>Descartar este treino?</h2><p>${n > 1 ? `As ${n} séries que você fez somem` : 'A série que você fez some'}, sem desfazer.</p><button class="bt" data-a="descartarja">Descartar</button><button class="bt vaz" data-a="fechar">Continuar o treino</button>`); },
+  descartarja:() => { fechar(); apagar(); M.S.sessao = null; salvar(); ir('treino'); },
   regcorrida:v => formCorrida(v),
-  apagarcorrida:v => { M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
+  trocarcorrida:() => { if (pendente) gravarCorrida(pendente); },
+  apagarcorrida:v => { const c = corridaFeita(v); if (c) folha(`<h2>Apagar esta corrida?</h2><p>${dataCurta(v)}: ${R.num(c.km,2)} km em ${R.tempo(c.seg)}. Não dá para desfazer.</p><button class="bt" data-a="apagarcorridaja" data-v="${v}">Apagar corrida</button><button class="bt vaz" data-a="fechar">Manter</button>`); },
+  apagarcorridaja:v => { M.S.corridas = M.S.corridas.filter(x => x.d !== v); salvar(); fechar(); desenhar(); avisar('Corrida apagada.'); },
   apagartreino:v => folha(`<h2>Apagar este treino?</h2><p>As cargas registradas nele também somem.</p><button class="bt" data-a="apagartreinoja" data-v="${esc(v)}">Apagar treino</button><button class="bt vaz" data-a="fechar">Manter</button>`),
   apagartreinoja:v => { M.S.treinos = M.S.treinos.filter(x => x.id !== +v); salvar(); fechar(); desenhar(); avisar('Treino apagado.'); },
   exportar, importar:() => $('#arq').click(),
@@ -143,7 +155,8 @@ const acoes = {
 };
 document.addEventListener('click', e => {
   if (e.target === $('#folha')) return fechar();
-  const b = e.target.closest('[data-a]'); if (b) acoes[b.dataset.a]?.(b.dataset.v || '');
+  const b = e.target.closest('[data-a]'); if (b && RAPIDO.includes(b.dataset.a) && performance.now() - trocou < 600) return;
+  if (b) acoes[b.dataset.a]?.(b.dataset.v || '');
 });
 document.addEventListener('input', e => {
   const z = M.S.sessao, k = { ikg:'kg', irep:'reps' }[e.target.id]; if (z && k) { z[k] = R.lerNum(e.target.value); salvar(); }
@@ -176,7 +189,9 @@ document.addEventListener('submit', e => {
     if (!km || km <= 0 || km > 100) return erroFolha('Confira a distância.');
     if (seg/km < 150 || seg/km > 1200) return erroFolha('Confira o tempo: o ritmo ficou fora do possível.');
     if (!dia(d) || d > hoje()) return erroFolha('Escolha um dia que já passou.');
-    const ja = corridaFeita(d); guardar(M.S.corridas, { ...(ja?.fc ? { fc:ja.fc, fcmax:ja.fcmax } : {}), d, km, seg:Math.round(seg) }); salvar(); fechar(); desenhar(); avisar(`${R.num(km,2)} km a ${R.ritmo(seg/km)} por km.`);
+    const de = f.get('de') || null, antes = de && corridaFeita(de), ja = corridaFeita(d), x = { nova:{ ...(antes?.fc ? { fc:antes.fc, fcmax:antes.fcmax } : {}), d, km, seg:Math.round(seg) }, de };
+    if (!ja || d === de) return gravarCorrida(x);
+    pendente = x; folha(`<h2>Já há uma corrida em ${dataCurta(d)}</h2><p>${R.num(ja.km,2)} km em ${R.tempo(ja.seg)}. O app guarda uma corrida por dia: se trocar, essa some e fica a de ${R.num(km,2)} km.</p><button class="bt" data-a="fechar">Manter a que estava</button><button class="bt vaz" data-a="trocarcorrida">Trocar pela nova</button>`);
   }
 });
 // O aviso comum fica atrás da folha aberta, então o erro do formulário aparece dentro dela.

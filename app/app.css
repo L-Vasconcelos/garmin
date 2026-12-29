@@ -161,6 +161,7 @@ textarea::placeholder{color:#66717A}
 .mq input:checked+span{background:var(--tinta);color:#fff}.mq input:focus-visible+span{outline:3px solid var(--azul);outline-offset:2px}
 .erro{background:var(--aviso);color:#fff;border-radius:10px;padding:12px 14px;font-weight:600}
 form:not(:has([name=sexo][value=f]:checked)) .gest{display:none}
+.trazt .campo{margin:0 0 12px 40px}
 .traz{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:center;min-height:60px;padding:8px 0;border-top:1px solid var(--fio);cursor:pointer}
 .traz input{width:24px;height:24px;accent-color:var(--tinta);margin:0}.traz small{display:block;color:var(--tinta-2)}.traz span{display:grid;gap:2px}.traz b{font-weight:650}
 .qp{display:grid;gap:12px}.qp>legend{margin-bottom:2px}.qp legend h2{font-size:24px;margin-top:6px}

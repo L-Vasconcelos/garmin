@@ -1,6 +1,6 @@
 # Pendências
 
-Estado em 28/12/2026: versão `raia-10` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
+Estado em 28/12/2026: versão `raia-11` no ar, o Treino Híbrido com a opção de 4 ou 5 dias de musculação, também pedida por texto livre, publicada com o sim do usuário. Ele vai testar o app como está; ligar a Garmin ficou como melhoria (parte 3, no fim deste arquivo).
 
 ## Retomar aqui: repaginação do app (construída em 28/12/2026)
 Nome, visual, semana nova, treinos e quilometragem aprovados em 28/12/2026 e construídos no mesmo dia, como `raia-8`. O link do protótipo está na memória do projeto.
@@ -21,6 +21,13 @@ Dois dias a mais de musculação (`raia-9`, pedido em 28/12/2026, sem atrapalhar
   - Só passa o que é claramente musculação; na dúvida, o app diz que não entendeu. Os dias a mais caem em dia útil quando dá (dois a mais: quarta e sexta).
   - Corrigido junto: "mais musculação na quarta e na sexta" trocava os dias em vez de somar, e "dois dias de ombro" era lido como dor no ombro.
 - [ ] Ele testar no iPhone o pedido "mais dois dias de musculação".
+- [x] `raia-11`, publicada em 28/12/2026 com o sim do usuário. Corrige os 12 pontos graves da revisão completa do app:
+  - Texto livre: dor que continua não libera mais a parte do corpo; todos os alimentos citados saem, e alergia a castanha ou amendoim tira os dois; dor no peito, falta de ar e tontura mostram orientação para procurar atendimento (192) antes de qualquer ajuste.
+  - Dor e alergia ficam salvas mesmo quando nada do plano de hoje muda. Exercício proibido sem substituto dá lugar a outro permitido; na B, um isolado de perna só como último recurso, e na D e na E nunca.
+  - Teste de 5 km em dia de cansaço vira corrida leve também no texto. Com três sinais do corpo, Hoje mostra caminhada no lugar do treino.
+  - Uma corrida não apaga outra sem perguntar, e mudar a data não duplica. Apagar corrida e descartar treino pedem confirmação. Toque duplo na sessão não vale. Falha ao gravar não é mais coberta por "Salvo.".
+  - Musculação do relógio feita fora do dia do plano entra, com a escolha de qual treino foi, e o que não entra tem motivo.
+- [ ] Faltam 32 pontos menos graves da mesma revisão. A lista fica fora do repositório, em `REVISAO.md`, só no computador do usuário.
 - Início do bloco 1 em 04/01/2027 confirmado de novo pelo usuário em 28/12/2026.
 
 Como ficou:

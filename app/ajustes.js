@@ -186,6 +186,9 @@ export function propor(c0, ops, hoje) {
 const semanaTexto = (c, d) => [...LETRAS.filter(t => c.dias[t] === d).map(nomeTreino), ...['l','q','x','g'].filter(k => c.dias[k] === d).map(k => CORRIDAS[k].toLowerCase())].join(' e ') || 'descanso';
 export function comparar(a, b) {
   const A = P.montar(a), B = P.montar(b), m = [], add = (onde, de, para) => { if (String(de) !== String(para)) m.push({ onde, de:String(de), para:String(para) }); };
+  // Restrições ficam salvas mesmo quando nada do plano de hoje precisa mudar: elas valem para as próximas trocas.
+  const partes = c => juntar(c.poupar.map(k => PARTE_CORPO[k].toLowerCase())) || 'nada', fora = (c, X) => juntar(c.fora.map(k => (X.ALIMENTOS[k] || B.ALIMENTOS[k])?.n.toLowerCase()).filter(Boolean)) || 'nada';
+  add('Partes a poupar', partes(a), partes(b)); add('O que você não come', fora(a, A), fora(b, B)); add('Equipamento', EQUIP[a.equip], EQUIP[b.equip]); add('Músculo em foco', a.foco ? FOCOS[a.foco][0] : 'nenhum', b.foco ? FOCOS[b.foco][0] : 'nenhum');
   // Treino novo: um resumo por treino. Mesmo treino: cada exercício, série e descanso que mudou.
   if (JSON.stringify(a.prog?.T) !== JSON.stringify(b.prog?.T)) {
     add('Formato', formato(a), formato(b));
@@ -233,6 +236,7 @@ const NOME = { cafe:'Café da manhã', almoco:'Almoço', lanche:'Lanche', jantar
 function problemas(c) {
   const X = P.montar(c), a = new Map(), s = P.series(X, c), dias = Object.keys(X.TREINOS).filter(t => c.dias[t] !== null);
   for (const t of dias) X.TREINOS[t].tri.forEach((x, i) => { const v = {}; x.ex.forEach(e => (v[X.EX[e].m] ||= []).push(X.EX[e].n.toLowerCase())); for (const [m, l] of Object.entries(v)) if (l.length > 1) a.set(`bloco ${t}${i}${m}`, `No bloco ${i+1} da musculação ${t}, ${juntar(l)} usam o mesmo músculo. O segundo vai render menos: use menos carga nele.`); });
+  for (const t of dias) for (const e of X.TREINOS[t].tri.flatMap(x => x.ex)) if (!P.serve(X.EX[e], c)) a.set(`proibido${t}${e}`, `Não achei substituto para ${X.EX[e].n.toLowerCase()} na musculação ${t}, e ele não combina com suas restrições. Pule esse exercício.`);
   for (const m of ['quad','post','glut','peito','costas','ombro']) if (s[m] < 4) a.set('pouco'+m, `${MUSCULOS[m]} fica com ${num(s[m])} séries por semana. É pouco para crescer; dá no máximo para manter.`);
   for (const m in s) if (s[m] > 22) a.set('muito'+m, `${MUSCULOS[m]} passa de 22 séries por semana. Se o desempenho cair, diminua.`);
   for (const [k, n] of [['q','a corrida forte'],['g','a corrida longa']]) if (c.dias[k] !== null) { const j = dias.filter(t => c.dias[t] === c.dias[k]), h = Math.abs(c.horas.treino - c.horas[k === 'g' ? 'longao' : 'corrida']); if (j.length && (h < 360 || c.prog || j.some(t => !EXTRA.includes(t)))) a.set('junto'+k, `${DIAS[c.dias[k]]} tem musculação ${juntar(j)} e ${n} no mesmo dia. Separe por pelo menos 6 horas.`); }
@@ -288,7 +292,7 @@ const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov'
 const dias = t => DIA.map(([n, d]) => [t.indexOf(n), d]).filter(x => x[0] >= 0).sort((a, b) => a[0]-b[0]).map(x => x[1]);
 // A primeira chave encontrada no texto vale, então os nomes mais específicos vêm antes.
 const BOI = ['patinho','moida','alcatra','contrafile','mignon','coxaomole','musculo'], PEIXE = ['tilapia','atum','salmao','sardinha','merluza'];
-export const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:PEIXE, 'frutos do mar':['camarao'], 'contra file':['contrafile'], sobrecoxa:['sobrecoxa'], 'peito de frango':['frango'], frango:['frango','sobrecoxa'], porco:['lombo'], suin:['lombo'],
+export const COMIDA = { lactose:['iogurte','minas','whey'], leite:['iogurte','minas','whey'], gluten:['pao','paoint','macarrao','aveia'], peixe:PEIXE, 'frutos do mar':['camarao'], 'contra file':['contrafile'], sobrecoxa:['sobrecoxa'], 'peito de frango':['frango'], frango:['frango','sobrecoxa'], porco:['lombo'], suin:['lombo'], 'carne de porco':['lombo'], 'carne suin':['lombo'], 'carne de boi':BOI, 'carne de vaca':BOI, 'carne bovin':BOI, 'carne de frango':['frango','sobrecoxa'],
   'carne moida':['moida'], 'carne vermelha':[...BOI, 'lombo'], carne:[...BOI, 'lombo', 'frango', 'sobrecoxa', ...PEIXE, 'camarao'], castanha:['castanha'], amendoim:['amendoim'], ovo:['ovo'], queijo:['minas'] };
 // Dias de musculação pedidos por quantidade: "mais dois dias" soma aos atuais, "treinar 5 dias" é o total. null: o texto não fala disso.
 // Só passa o que é claramente musculação. Na dúvida, é melhor dizer que não entendeu do que mexer na semana.
@@ -329,12 +333,54 @@ function pedidoDeDias(texto, c) {
   const min = !/corr/.test(t) && (!s || /tenho|tempo|cada|por treino|todos/.test(t)) && /\b(\d{2}) ?min/.exec(t);
   return [{ op:'semana', p:{ forca:f.sort((a, b) => a-b) } }, ...(min ? [{ op:'tempo', p:{ minutos:+min[1] } }] : [])];
 }
+// ---------- dor e alergia ----------
+const PARTE = { joelho:/joelho/, ombro:/ombro/, lombar:/lombar|coluna|\bdor(es)? nas? costas|costas (\w+ )?(doi|doem|doendo|trav)/, punho:/punho|pulso/ };
+const DOI = /\bdor(es)?\b|dolorid|\bdo(i|em|eu|er)\b|doendo|machu[cq]|\bles(ao|ion)|poupar|incomod|inflam|inchad|inchou|torci\b|pontada|fisgada|tendinit|bursit|hernia|condromal/, RUIM = /\bruim\b|estral|operei|operad|cirurg|artros|travou|travad/;
+const NAO_PASSOU = /\b(passou|passa|comecou|comeca|voltou|volta) a (\w+ )?(doer|incomodar|inchar|machucar)|\b(nao|nem|nunca) (\w+ ){0,2}(pass(a|ou)\b|melhor(a|ou|ando)\b|parou\b|para de (doer|incomodar)|para\s*$|sumi|sar(a|ou)\b)|\bnao (esta|ta|ficou|fica) (\w+ )?melhor\b|\bnao (\w+ )?sem dor|\bnao (doi|incomoda) (tanto|muito|sempre|so)\b|piorou|piorando/;
+const PASSOU = /sem dor|\bnao (\w+ )?(doi|doem|doeu|doendo|incomod\w*|machuc\w*|poupar)|\bnao (sinto|tenho|tem|ha|estou com|esta com) (mais )?(\w+ )?dor|par(ei|ar|ou) de (doer|incomodar|poupar)|liberar?\b|melhor(ou|aram|ando)|(esta|ta|ficou|bem|muito) melhor\b|passou|parou|sumiu|sarou|curad/;
+// Lê a frase por partes: "o joelho está sem dor, mas o ombro dói" libera um e poupa o outro. Na dúvida, vale a dor.
+export function lerDor(t) {
+  const dor = new Set(), livre = new Set(), geral = DOI.test(t); let antes = null, soltas = [], ult = [];
+  for (const f of t.split(/[,.]| mas | porem | e /)) {
+    const ps = Object.keys(PARTE).filter(k => PARTE[k].test(f)), st = NAO_PASSOU.test(f) || (geral && /\bainda\b|continua/.test(f) && !PASSOU.test(f)) ? dor : PASSOU.test(f) ? livre : DOI.test(f) || (ps.length && RUIM.test(f)) ? dor : null;
+    if (st) { for (const k of ps.length || soltas.length ? [...ps, ...soltas] : ult) st.add(k); soltas = []; antes = st; }
+    else if (antes && ps.length && f.trim().split(' ').length <= 4) ps.forEach(k => antes.add(k)); else soltas.push(...ps);
+    if (ps.length) ult = ps;
+  }
+  // Parte citada longe da queixa, como em "a dor é no ombro do lado direito".
+  if (geral && !dor.size && !livre.size) soltas.forEach(k => dor.add(k));
+  for (const k of dor) livre.delete(k); const ordem = s => Object.keys(PARTE).filter(k => s.has(k)); return { dor:ordem(dor), livre:ordem(livre), semParte:geral && !dor.size && !livre.size && !PASSOU.test(t) };
+}
+// Sinais que pedem atendimento. Valem antes de qualquer ajuste, com ou sem a IA. "Peito" só não conta quando é claramente treino ou comida.
+const ALARME = 'dor(?:es)?|dolorid\\w*|do(?:i|em|eu)|doendo|apert(?:o|ad[oa]|ando)|pressao|queim(?:acao|ando|ou)|pontadas?|fisgadas?|incomod\\w*';
+const PEITO_DOI = new RegExp(`\\b(?:${ALARME})\\b (?:\\w+ ){0,8}(?:peito|torax)\\b|\\b(?:peito|torax) (?:\\w+ ){0,6}(?:${ALARME})\\b`);
+const PEITO_TREINO = /\b(trein\w*|faz\w*|faco|fiz|series?|exercicios?|dia|malh\w*|supino|crucifixo|voador|musculacao) ((de|do|da|para|pra|o|a|mais|muito) )*peito\b|\bfoco (no|em) peito\b|\bpeito (do pe|de (frango|peru))\b/g;
+const SEM_SINTOMA = /\b(sem|nao (tenho|sinto|tive|estou com|senti)) (mais )?(nenhuma )?(dor(es)? no peito|falta de ar|tontura)( (nem|e|ou) (dor no peito|falta de ar|tontura))*/g;
+export function urgente(texto) {
+  // O treino sai antes da pontuação: em "dor durante o treino, no peito", o peito é o lugar da dor.
+  const t = plano(texto).replace(PEITO_TREINO, ' ').replace(/[,.:]/g, ' ').replace(/\s+/g, ' ').replace(SEM_SINTOMA, ' ').replace(/\bar condicionado|apertad[oa] de tempo|tempo apertado/g, ' ').replace(/\s+/g, ' ');
+  return PEITO_DOI.test(t) || /\bfalt(a|ou|ando) (o |de )?ar\b|\bsem ar\b|sufoc|nao (consigo|conseguia|consegui) respirar|\btont(o|a|uras?)\b|\bzonz|desmai|palpitac|coracao (\w+ ){0,2}(dispar|aceler|falh)|vista (\w+ )?(escur|embac)|suor frio|braco (\w+ ){0,2}(dormente|formig)/.test(t);
+}
+// O que a frase diz sobre dor, para a tela responder mesmo quando nenhum exercício precisa mudar.
+export const semParteDolorida = texto => lerDor(plano(texto)).semParte;
+export const soMelhora = texto => { const d = lerDor(plano(texto)); return !d.dor.length && !!d.livre.length; };
+export const falaDeAlergia = texto => /alergi|intoler/.test(plano(texto));
+// Todos os alimentos citados, e não só o primeiro. O nome mais específico vem antes: "peito de frango" não tira a sobrecoxa.
+function alimentosDoTexto(t, X) {
+  let r = t; const f = new Set();
+  for (const k of Object.keys(COMIDA).sort((a, b) => b.length - a.length)) { const re = new RegExp(`\\b${k}\\w*`, 'g'); if (re.test(r)) { COMIDA[k].forEach(a => f.add(a)); r = r.replace(re, ' '); } }
+  const w = pedacos(r); for (const [k, a] of Object.entries(X.ALIMENTOS)) { const p = pedacos(a.n); if (['peito','file'].includes(p[0]) ? w.includes(p[1]) : w.includes(p[0]) || (p.length > 1 && achar(r, { a }))) f.add(k); }
+  // Alergia a castanha ou a amendoim: saem os dois, para um não entrar no lugar do outro.
+  if (/alergi/.test(t) && (f.has('castanha') || f.has('amendoim') || /\bno(z|zes)\b|oleaginos/.test(t))) f.add('castanha').add('amendoim');
+  return [...f];
+}
 export function entender(texto, c, pesos = []) {
   const t = plano(texto), X = P.montar(c), r = []; let m;
   const TL = Object.keys(X.TREINOS), usados = TL.flatMap(k => X.TREINOS[k].tri.flatMap(x => x.ex)), letra = /(?:treino|musculacao) ([a-f])\b/.exec(t)?.[1]?.toUpperCase();
-  const partes = Object.entries({ joelho:/joelho/, ombro:/ombro/, lombar:/lombar|coluna|costas?\b/, punho:/punho|pulso/ }).filter(([k, x]) => x.test(t) && (k !== 'lombar' || /lombar|coluna|dor nas costas/.test(t))).map(x => x[0]);
-  if (partes.length && /\bdor|\bdoi\b|doendo|machuc|lesao|lesion|poupar|incomod/.test(t) && !/sem dor|nao doi|melhor|passou|parou/.test(t)) return [{ op:'poupar', p:{ partes:[...new Set([...c.poupar, ...partes])] } }];
-  if (partes.length && /sem dor|nao doi|melhor|passou|parou/.test(t)) return [{ op:'poupar', p:{ partes:c.poupar.filter(x => !partes.includes(x)) } }];
+  const D = lerDor(t); if (D.dor.length || D.livre.length) {
+    const al = /alergi|intoler/.test(t) ? alimentosDoTexto(t, X) : []; // dor e alergia na mesma frase: valem as duas
+    return [{ op:'poupar', p:{ partes:[...new Set([...c.poupar, ...D.dor])].filter(x => !D.livre.includes(x)) } }, ...(al.length ? [{ op:'nao_como', p:{ alimentos:[...new Set([...c.fora, ...al])] } }] : [])];
+  }
   if (/(so|apenas|somente) (com |tenho )?halter/.test(t)) return [{ op:'equipamento', p:{ modo:'halteres' } }];
   if (/\bem casa\b|sem equipamento|sem academia|academia fechad|viagem|viaj|hotel/.test(t)) return [{ op:'equipamento', p:{ modo:'corpo' } }];
   if (/academia completa|voltei (pra|para|a) academia/.test(t)) return [{ op:'equipamento', p:{ modo:'completa' } }];
@@ -356,7 +402,7 @@ export function entender(texto, c, pesos = []) {
   const FC = { peito:/peit/, costas:/costas/, ombro:/ombro/, braco:/braco|biceps|triceps/, perna:/perna|coxa|quadriceps/, gluteo:/glute|bunda/, abdomen:/abdom|barriga/ };
   if (/foc|prioriz|mais (volume|enfase|serie)|enfase|quero mais|aumentar (o|a)? ?(peit|costa|ombr|brac|pern|glut)/.test(t)) { const g = Object.keys(FC).find(k => FC[k].test(t)); if (g) return [{ op:'foco', p:{ grupo:g } }]; }
   if (/nao (como|gosto|posso comer)|alergi|intoler|sem (lactose|gluten|leite|carne|ovo|peixe|queijo)|tir(a|e|ar) (o |a )?(atum|ovo|queijo|leite|feijao|arroz|peixe|whey)|enjoei|odeio/.test(t)) {
-    const k = Object.keys(COMIDA).find(x => t.includes(x)), f = k ? COMIDA[k] : Object.entries(X.ALIMENTOS).filter(([, a]) => pedacos(a.n).slice(0,1).some(w => pedacos(t).includes(w)) || (pedacos(a.n).length > 1 && achar(t, { a }))).map(x => x[0]); if (f.length) return [{ op:'nao_como', p:{ alimentos:[...new Set([...c.fora, ...f])] } }];
+    const f = alimentosDoTexto(t, X); if (f.length) return [{ op:'nao_como', p:{ alimentos:[...new Set([...c.fora, ...f])] } }];
   }
   if (/troc|substitu|tir(a|e|ar)|mud(a|e|ar)|no lugar|em vez|prefiro|ocupad|nao (gosto|quero|consigo)/.test(t)) {
     let sai, entra; const q = /^(.*?)\b(?:por|pelo|pela|no lugar d[eoa]|em vez d[eoa]|ao inves d[eoa])\b(.*)$/.exec(t);

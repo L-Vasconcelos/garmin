@@ -20,7 +20,8 @@ try {
 } catch {}
 // Grava ajustes novos e guarda os antigos para desfazer.
 export function ajustar(c, txt) { const S = M.S; S.hist = [{ d:hoje(), txt, antes:S.cfg }, ...S.hist].slice(0, 15); S.cfg = arrumar(c); aplicar(S.cfg); salvar(); }
-export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); } catch { avisar('Não consegui salvar. Veja se o iPhone está sem espaço ou se a aba é privada.'); } };
+let falhou = 0;
+export const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(M.S)); falhou = 0; return true; } catch { falhou = 0; avisar('Não foi salvo: ao fechar o app, isso se perde. Veja se o iPhone está sem espaço ou se a aba é privada.', 12000); falhou = Date.now(); return false; } };
 export const hoje = () => R.iso(new Date());
 // Primeira abertura: ninguém usou nada ainda. Só aí a tela de perfil aparece sozinha.
 export const estreia = S => !S.visto && !S.cfg.perfil && !S.sessao && ['treinos','corridas','pesos','cinturas','hist'].every(k => !S[k].length) && !Object.keys(S.dias).length;
@@ -67,11 +68,18 @@ export function semana(seg) {
 // Corpo cansado, pelos dados do relógio: dois sinais ou mais aliviam só o dia de hoje.
 export const corpo = () => R.sinais(M.S.sinais, hoje());
 const cansado = () => (corpo()?.n || 0) >= 2;
+// Letra provável de um treino de força que veio do relógio: a do dia, se falta; senão, a que falta na semana com o dia mais perto.
+export function letraPara(d, novos = []) {
+  const s = R.segunda(d), f = R.somaDias(s, 6), feito = t => [...M.S.treinos, ...novos].some(x => x.t === t && x.d >= s && x.d <= f), n = x => (x+6)%7, p = ag(d).treino;
+  if (p && !feito(p)) return p;
+  return Object.keys(TREINOS).filter(t => C.dias[t] !== null && !feito(t)).sort((x, y) => Math.abs(n(C.dias[x]) - n(dow(d))) - Math.abs(n(C.dias[y]) - n(dow(d))))[0] || p || null;
+}
 export const corridaDo = d => { const c = ag(d).corrida; return d === hoje() && cansado() ? R.aliviar(c) : c; };
 export const seriesHoje = () => { const v = ag(hoje()).semana.v; return cansado() ? Math.max(2, v-1) : v; };
 
 let tAviso;
-export function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), 4200); }
+// Logo depois de uma falha ao gravar, a mensagem de sucesso de quem chamou não aparece por cima.
+export function avisar(t, ms = 4200) { if (Date.now() - falhou < 1500) return; const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), ms); }
 export function folha(html) { const f = $('#folha'); f.innerHTML = `<div class="fl">${html}</div><button class="fecha" data-a="fechar" aria-label="Fechar" autofocus>${FECHA}</button>`; if (!f.open) f.showModal(); f.scrollTop = 0; }
 export const fechar = () => { const f = $('#folha'); if (f.open) f.close(); };
 export const voltar = (a = 'voltaraba', t = ABAS[ui.de][0]) => `<div class="m"><button class="lk volta" data-a="${a}">${VOLTA}${t}</button></div>`;
@@ -116,6 +124,9 @@ function cartaoTreino(d, t) {
   const ok = treinoFeito(d, t), T = TREINOS[t];
   return `<section class="painel az"><div class="tp"><div><p class="qd">${ok ? 'Feito nesta semana' : `Hoje, ${hora(C.horas.treino)}`}</p><h2>${nomeTreino(t)}</h2></div><p class="gig">${minTreino(T)}<span> min</span></p></div><p>${textoTreino(t, d)}</p><button class="bt claro" data-a="vertreino" data-v="${t}">Ver treino</button></section>`;
 }
+function cartaoPare(d, t, c) {
+  return `<section class="bl m"><h2>Hoje, só caminhada</h2><p>${juntar([t && `a ${nomeTreino(t).replace('M', 'm')}`, c && 'a corrida'].filter(Boolean)).replace(/^a/, 'A')} ${t && c ? 'ficam' : 'fica'} para outro dia desta semana, se couber. O app conta do mesmo jeito.</p><div class="linkis">${t ? `<button class="lk" data-a="vertreino" data-v="${t}">Ver a ${nomeTreino(t).replace('M', 'm')}</button>` : ''}${c ? `<button class="lk" data-a="vercorrida" data-v="${d}">Ver a corrida</button>` : ''}</div></section>`;
+}
 function cartaoCorrida(d, c, ok) {
   return `<section class="painel ${c.tipo === 'x' && !ok ? 'op' : 'am'}"><div class="tp"><div><p class="qd">${ok ? 'Feita' : `Hoje, ${hora(horaCorrida(c))}`}</p><h2>${c.n}</h2></div><p class="gig">${R.num(ok ? ok.km : c.km)}<span> km</span></p></div><p>${ok ? `${feitaTxt(ok)}.` : porqueCorrida(c, d)}</p><button class="bt" data-a="vercorrida" data-v="${d}">Ver corrida</button></section>`;
 }
@@ -128,7 +139,8 @@ export function telaHoje() {
   if (a.treino && Math.abs(H.treino-T.jantar) < 90) T.jantar = H.treino+75;
   if (c && c.tipo !== 'x' && !cedo && T.jantar > hc-90 && T.jantar < hc+90) T.jantar = hc+90;
   const comidos = REFS_DIA.filter(r => reg.ref[r]).map(r => prato(d, r)), m = R.meta(perfil(d)), sm = k => comidos.reduce((x, p) => x+p[k], 0), ult = S.pesos.at(-1), sup = SUPLEMENTOS.filter(x => x.id !== 'arginina');
-  const cartoes = [a.treino && [H.treino, cartaoTreino(d, a.treino)], c && [hc, cartaoCorrida(d, c, okc)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('');
+  const parar = (corpo()?.n || 0) >= 3, faltaT = parar && a.treino && !treinoFeito(d, a.treino), faltaC = parar && c && !okc;
+  const cartoes = [a.treino && !faltaT && [H.treino, cartaoTreino(d, a.treino)], c && !faltaC && [hc, cartaoCorrida(d, c, okc)], (faltaT || faltaC) && [0, cartaoPare(d, faltaT && a.treino, faltaC && c)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]).join('');
   const lin = (on, ac, v, n, sub, h) => `<button class="mc" role="checkbox" aria-checked="${!!on}" data-a="${ac}" data-v="${v}"><i>${CHECK}</i><span><b>${n}</b><small>${esc(sub)}</small></span><small>${h}</small></button>`;
   return `<div class="m topo"><h1>${DIAS[dow(d)]}</h1><button class="pil" data-a="garmin">${RELOGIO}Garmin${g ? `, ${g}` : ''}</button></div>
   ${S.sessao ? `<div class="m"><button class="bt" data-a="retomar">Continuar ${nomeTreino(S.sessao.t)}</button></div>` : ''}
@@ -153,7 +165,7 @@ export function telaSemana() {
     const t = w.treinos.find(x => x.d === d), c = w.corridas.find(x => x.d === d);
     if (!t && !c) return [lin(d, '', 'Descanso', 'Caminhar conta', '')];
     return [t && [C.horas.treino, lin(d, 'az', nomeTreino(t.t), `${TREINOS[t.t].foco}, ${minTreino(TREINOS[t.t], s.v)}&nbsp;min`, t.ok ? 'Feito' : hora(C.horas.treino), 'vertreino', t.t)],
-      c && [horaCorrida(c), lin(d, 'am', c.n, c.ok ? `${R.num(c.ok.km,2)} km a ${R.ritmo(c.ok.seg/c.ok.km)} por km` : c.tipo === 'x' ? `${R.num(c.km)} km bem leves, se der` : c.txt ? `${R.num(c.km)} km com ${c.txt.toLowerCase()}` : c.tipo === 't' ? '1 km leve e 5 km no melhor ritmo' : `${R.num(c.km)} km, ${faixaRitmo(c.r)} por km`, c.ok ? 'Feito' : c.tipo === 'x' ? 'Opcional' : hora(horaCorrida(c)), 'vercorrida', d)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]);
+      c && [horaCorrida(c), lin(d, 'am', c.n, c.ok ? `${R.num(c.ok.km,2)} km a ${R.ritmo(c.ok.seg/c.ok.km)} por km` : c.tipo === 'x' ? `${R.num(c.km)} km bem leves, se der` : c.txt ? `${R.num(c.km)} km com ${c.txt.toLowerCase()}` : c.tipo === 't' && !c.aliviada ? '1 km leve e 5 km no melhor ritmo' : `${R.num(c.km)} km, ${faixaRitmo(c.r)} por km`, c.ok ? 'Feito' : c.tipo === 'x' ? 'Opcional' : hora(horaCorrida(c)), 'vercorrida', d)]].filter(Boolean).sort((x, y) => x[0]-y[0]).map(x => x[1]);
   }).join('');
   const porque = padrao() ? [...(TREINOS.D ? [['Dias extras só de superiores.', 'Braço, ombro e abdômen ganham séries, e a perna continua com a mesma carga.']] : []), ['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Na segunda ao meio-dia e na quinta, ele não encosta na corrida forte de quarta. A corrida de segunda à noite é sempre leve.'], ['Carga alta na quinta.', `Agachamento pesado, de ${faixaTxt(EX.agacho)} repetições. É o tipo de força com melhor resultado nos estudos com corredores.`], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ['Coringa na sexta.', `Leve e só se a perna estiver boa.${[0,1,2,3,4,5,6].some(d => !Object.values(C.dias).includes(d)) ? ' Mesmo com ela, sobra um dia inteiro de descanso.' : ''}`]]
     : [['Perna longe dos tiros.', 'Treino de perna cansa por até 48 horas. Deixe pelo menos um dia entre ele e a corrida forte.'], ['Só uma corrida forte.', 'As outras são leves, para a perna render nos dois treinos.'], ...(C.dias.x === null ? [] : [['Coringa é opcional.', 'Leve e só se a perna estiver boa.']])];
@@ -242,7 +254,7 @@ function telaDescanso(p, T) {
 export const encher = f => $('#cano')?.style.setProperty('--f', Math.max(0, Math.min(1, f)));
 
 // ---------- corrida ----------
-const comoCorrer = c => c.tipo === 't' ? `<strong>1 km leve e depois 5 km no seu melhor ritmo.</strong> Comece perto de ${faixaRitmo('teste')} por km e acelere no último, se der.`
+const comoCorrer = c => c.tipo === 't' && !c.aliviada ? `<strong>1 km leve e depois 5 km no seu melhor ritmo.</strong> Comece perto de ${faixaRitmo('teste')} por km e acelere no último, se der.`
   : c.txt ? `<strong>${c.txt}, de ${faixaRitmo(c.r)} por km.</strong> ${c.meio} Antes, ${c.antes} min leves; depois, ${c.depois} min leves.`
   : `<strong>${faixaRitmo(c.r)} por km.</strong> Dá para conversar em frases inteiras.${c.tipo === 'x' ? ' Só corra se a perna estiver boa.' : ''}`;
 // A próxima corrida: a de hoje, a próxima da semana ou a primeira da semana que vem.

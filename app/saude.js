@@ -125,14 +125,16 @@ async function abrirZip(file) {
 }
 
 // ---------- juntar com o que já está no app ----------
+// letraDoDia recebe o dia e os treinos que já vão entrar. fora: treinos de força que não entram, com o motivo.
 // Devolve o que entra de novo. Corridas do mesmo dia: fica a mais longa. Nada digitado por você é trocado sem marcar.
 export function cruzar(lido, S, letraDoDia) {
   const novas = new Map(); for (const c of lido.corridas) { const x = novas.get(c.d); if (!x || c.km > x.km) novas.set(c.d, c); }
   const corridas = [...novas.values()].map(c => { const ja = S.corridas.find(x => x.d === c.d), igual = ja && Math.abs(ja.km-c.km) < .05 && Math.abs(ja.seg-c.seg) < 15 && (ja.fc || null) === (c.fc || null); return { ...c, ja, igual, marcar:!ja || !!ja.ini }; }).filter(c => !c.igual);
-  const treinos = [], vistos = new Set();
+  const treinos = [], vistos = new Set(), fora = [];
   for (const t of S.treinos) { const b = lido.fc?.length ? batimentos(lido.fc, t.ini, t.fim) : null, w = lido.forca?.find(f => f.d === t.d || (f.ini < t.fim && f.fim > t.ini)), fc = b?.fc || w?.fc; if (w) vistos.add(w); if (fc && fc !== t.fc) treinos.push({ id:t.id, d:t.d, t:t.t, fc, fcmax:b?.fcmax || w?.fcmax || null, novo:false }); }
-  for (const w of lido.forca || []) { const d = w.d || isoDia(w.ini); if (vistos.has(w) || S.treinos.some(t => t.d === d) || treinos.some(t => t.d === d)) continue; const l = letraDoDia(d); if (l && w.fim-w.ini > 10*6e4) treinos.push({ id:w.ini, d, t:l, ini:w.ini, fim:w.fim, fc:w.fc || null, fcmax:w.fcmax || null, novo:true }); }
-  return { corridas:corridas.sort((a, b) => a.d < b.d ? 1 : -1), treinos:treinos.sort((a, b) => a.d < b.d ? 1 : -1) };
+  for (const w of lido.forca || []) { const d = w.d || isoDia(w.ini); if (vistos.has(w) || S.treinos.some(t => t.d === d)) continue; if (w.fim-w.ini <= 10*6e4) { fora.push({ d, por:'curto' }); continue; } if (treinos.some(t => t.novo && t.d === d)) { fora.push({ d, por:'dia' }); continue; }
+    const l = letraDoDia(d, treinos.filter(t => t.novo)); if (!l) fora.push({ d, por:'semana' }); else treinos.push({ id:w.ini, d, t:l, ini:w.ini, fim:w.fim, fc:w.fc || null, fcmax:w.fcmax || null, novo:true }); }
+  return { corridas:corridas.sort((a, b) => a.d < b.d ? 1 : -1), treinos:treinos.sort((a, b) => a.d < b.d ? 1 : -1), fora };
 }
 // Melhor 5 km e 10 km das últimas 10 semanas, para sugerir ritmos novos. Só corridas até 15% mais longas que a distância.
 export function marcas(corridas, hoje) {

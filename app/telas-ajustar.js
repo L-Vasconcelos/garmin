@@ -1,12 +1,12 @@
 // Telas de ajuste: pedido em texto livre, botões, prévia com antes e depois, histórico. E a entrada de dados do iPhone.
-import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, NIVEIS, ESTILOS, CORRIDAS, arrumar, montar, aplicar, series, opcoesTroca, faixaTxt, nomeTreino } from './plano.js';
+import { C, EX, TREINOS, ALIMENTOS, CARDAPIO, GRUPOA, SUPLEMENTOS, REFS_DIA, SEMCONTA, MUSCULOS, FOCOS, EQUIP, PARTE_CORPO, GRUPOS, DIAS, NIVEIS, ESTILOS, CORRIDAS, arrumar, montar, aplicar, series, opcoesTroca, faixaTxt, nomeTreino, juntar } from './plano.js';
 import * as R from './regras.js';
-import { propor, entender, onde, hora, relogio, comparar, avisos as verAvisos, perfilTexto, Recusa, LETRAS } from './ajustes.js';
+import { propor, entender, urgente, semParteDolorida, soMelhora, falaDeAlergia, onde, hora, relogio, comparar, avisos as verAvisos, perfilTexto, Recusa, LETRAS } from './ajustes.js';
 import { lerTexto, lerArquivo, cruzar, marcas } from './saude.js';
 import { lerGarmin, juntarSinais } from './garmin.js';
 import { faixaProt } from './perfil.js';
 import { TEMPOS } from './montador.js';
-import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, CURTO, REF, ABAS, ANTIGA } from './telas.js';
+import { M, ui, tendencia, $, esc, salvar, hoje, dataCurta, ag, letraPara, avisar, folha, fechar, ajustar, voltar, segmentos, quandoGarmin, corpo, CURTO, REF, ABAS, ANTIGA } from './telas.js';
 
 const A = {}; // desenhar, ir, erroFolha e guardar chegam de app.js
 let previa = null, lido = null, conversa = [], esperando = false;
@@ -151,6 +151,7 @@ const TITULO = { montar_treino:'Treino novo', trocar_exercicio:'Troca de exercí
 const resumo = (ops, m) => { const u = ops.some(o => o.op === 'perfil') ? null : m.length === 1 || ops[0]?.op === 'trocar_exercicio' ? m[0] : null, t = [...new Set(ops.map(o => TITULO[o.op]))].join(', '); return u && u.de !== 'não existia' ? `${t}: ${u.de} por ${u.para}` : t; };
 const linhas = m => m.map(x => `<li><small>${esc(x.onde)}</small><span><s>${esc(x.de)}</s><b>${esc(x.para)}</b></span></li>`).join('');
 function mostrar(ops, r, fala = '') {
+  if (!r.mudou.length && !fala && ops.some(o => o.op === 'poupar' && o.p.partes?.length)) return folha('<h2>Já está marcado</h2><p>O plano já evita os exercícios que forçam essa parte. Se a dor continua, piora ou incha, pare e procure um médico ou fisioterapeuta.</p><button class="bt" data-a="fechar">Fechar</button>');
   if (!r.mudou.length) return folha(`<h2>Nada para mudar</h2><p>${fala ? esc(fala) : 'Seu plano já está assim.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
   const apagar = ops.some(o => o.op === 'perfil' && o.p.apagar); previa = { c:r.c, txt:resumo(ops, r.mudou), apagar }; const m = r.mudou, n = 10;
   folha(`<h2>Como fica</h2>${fala ? `<p>${esc(fala)}</p>` : ''}<ul class="muda">${linhas(m.slice(0, n))}</ul>${m.length > n ? `<details><summary>Ver mais ${m.length-n}</summary><ul class="muda">${linhas(m.slice(n))}</ul></details>` : ''}${apagar ? '<div class="cuidado"><h3>Não dá para desfazer</h3><p>Peso, altura, idade e sexo saem deste aparelho e do histórico de mudanças, junto com o sono e o coração trazidos do relógio. Treinos, corridas e pesagens ficam. Cópias de segurança já salvas não mudam.</p></div>' : ''}${r.avisos.length ? `<div class="cuidado"><h3>Antes de aplicar</h3>${r.avisos.slice(0, 6).map(a => `<p>${esc(a)}</p>`).join('')}</div>` : ''}<button class="bt" data-a="aplicarajuste">${apagar ? 'Apagar' : 'Aplicar'}</button><button class="bt vaz" data-a="fechar">Deixar como está</button>`);
@@ -164,10 +165,15 @@ function tentar(ops, fala) {
 }
 async function pedir(txt) {
   if (esperando || !txt.trim()) return; const t = tendencia();
+  // Sinal de alerta vem antes de qualquer ajuste de plano, com ou sem a IA.
+  if (urgente(txt)) return folha('<h2>Pare o treino agora</h2><p>Dor no peito, falta de ar fora do normal, tontura ou desmaio podem ser algo sério. Se for forte ou não passar em poucos minutos, ligue 192 (SAMU) ou vá a um pronto-socorro.</p><p>Se já passou, fale com um médico antes de voltar a treinar.</p><a class="bt" href="tel:192">Ligar 192</a><button class="bt vaz" data-a="fechar">Fechar</button>');
   // Treino novo precisa das respostas do questionário; nem a IA nem as frases curtas montam um sem elas.
   if (/montar (um |outro |meu |o )?treino|(treino|ficha) nov|outr[oa] (treino|ficha)|nov[oa] (treino|ficha)|mudar o formato|questionario/.test(txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return ABRE.montar();
   if (!temChave()) {
-    const ops = entender(txt, C); if (ops.length) return tentar(ops);
+    const ops = entender(txt, C), alergia = falaDeAlergia(txt), come = ops.find(o => o.op === 'nao_como');
+    if (ops.length) return tentar(ops, ops[0].op === 'poupar' && soMelhora(txt) ? 'Que bom. Volte aos poucos: comece com menos carga e pare se a dor voltar.' : alergia && come ? `Entendi: ${juntar(come.p.alimentos.filter(a => !C.fora.includes(a)).map(a => ALIMENTOS[a].n.toLowerCase())) || 'o que já estava marcado'}. Faltou algum? Marque em Comida, O que você não come. Em caso de alergia, confira sempre o rótulo.` : alergia ? 'Não reconheci o alimento da alergia, então o cardápio não mudou por causa dela. Marque em Comida, O que você não come.' : undefined);
+    if (alergia) return folha('<h2>Não reconheci esse alimento</h2><p>Nada mudou no cardápio. Confira os pratos em Comida e marque o que você não pode comer.</p><button class="bt" data-a="aj" data-v="fora">Marcar o que não como</button><button class="bt vaz" data-a="fechar">Fechar</button>');
+    if (semParteDolorida(txt)) return folha('<h2>Sobre essa dor</h2><p>Eu só sei adaptar o treino para joelho, ombro, lombar e punho. Em outra parte, pare o exercício ou a corrida que causa a dor. Se for forte, inchar ou durar mais de uma semana, procure um médico ou fisioterapeuta.</p><p><strong>Se a dor for no peito, pare e ligue 192.</strong></p><button class="bt" data-a="aj" data-v="poupar">Abrir Dor ou lesão</button><button class="bt vaz" data-a="fechar">Fechar</button>');
     return folha(`<h2>Não entendi esse pedido</h2><p>Sem a IA, entendo frases curtas como estas:</p><ul class="simples"><li>mais dois dias de musculação</li><li>troca o supino reto por supino na máquina</li><li>estou com dor no joelho</li><li>só tenho 30 minutos</li><li>passar a corrida longa para domingo</li><li>corri 5 km em 26:30</li><li>não gosto de atum</li></ul><button class="bt" data-a="fechar">Tentar de novo</button><button class="bt vaz" data-a="aj" data-v="assistente">Ligar a IA</button>`);
   }
   esperando = true; folha('<h2>Pensando no seu pedido</h2><p role="status">Costuma levar alguns segundos.</p>');
@@ -229,11 +235,14 @@ const PASSOS = [
   ['Opcional: rodar sozinho', 'Com Apple Watch, em Automação, escolha Exercício do Apple Watch, ao terminar, Executar Imediatamente, e o atalho Buscar Saúde. Aí só falta colar.'],
 ];
 const corrida = (c, i) => `<label class="traz"><input type="checkbox" name="c" value="${i}" ${c.marcar ? 'checked' : ''}><span><b>${R.num(c.km,2)} km em ${R.tempo(c.seg)}</b><small>${dataCurta(c.d)}, ${R.ritmo(c.seg/c.km)} por km${c.fc ? `, ${c.fc} bpm em média` : ''}${c.ja ? `. Troca o registro de ${R.num(c.ja.km,2)} km em ${R.tempo(c.ja.seg)}` : ''}</small></span></label>`;
-const treino = (t, i) => `<label class="traz"><input type="checkbox" name="t" value="${i}" checked><span><b>${nomeTreino(t.t)}${t.novo ? '' : ', batimentos'}</b><small>${dataCurta(t.d)}${t.novo ? `, ${Math.round((t.fim-t.ini)/6e4)} min, sem as cargas` : ''}${t.fc ? `, ${t.fc} bpm em média` : ''}</small></span></label>`;
+const treino = (t, i) => `<div class="trazt"><label class="traz"><input type="checkbox" name="t" value="${i}" ${!t.novo || lido.origem === 'garmin' || ag(t.d).treino ? 'checked' : ''}><span><b>${nomeTreino(t.t)}${t.novo ? '' : ', batimentos'}</b><small>${dataCurta(t.d)}${t.novo ? `, ${Math.round((t.fim-t.ini)/6e4)} min, sem as cargas` : ''}${t.fc ? `, ${t.fc} bpm em média` : ''}</small></span></label>${t.novo ? `<label class="campo">Qual foi?<select name="l${i}">${Object.keys(TREINOS).map(k => `<option value="${k}" ${k === t.t ? 'selected' : ''}>${nomeTreino(k)}, ${TREINOS[k].foco.toLowerCase()}</option>`).join('')}</select></label>` : ''}</div>`;
+// Treinos de força que não entram, com o motivo, para a pessoa não achar que já estão no app.
+const MOTIVO = { curto:'durou 10 minutos ou menos', dia:'já entra outro treino nesse dia', semana:'a semana já tem todos os treinos do plano' };
+const ficaram = l => l.length > 3 ? `Não entraram ${l.length} treinos de força: curtos demais, no mesmo dia de outro ou em semana já completa. ` : l.length ? `Não entrou: ${l.map(x => `musculação de ${dataCurta(x.d)}, porque ${MOTIVO[x.por]}`).join('; ')}. ` : '';
 // extra: aviso do que já entrou sem precisar de confirmação, como sono e coração.
 function chegou(dados, origem, extra = '') {
-  const r = cruzar(dados, M.S, d => ag(d).treino); lido = { ...r, origem };
-  if (!r.corridas.length && !r.treinos.length) return folha(`<h2>${extra ? 'Busca recebida' : 'Nada novo'}</h2><p>${extra}${origem === 'garmin' ? (dados.corridas.length || dados.forca.length ? 'As corridas e os treinos que vieram já estão no app.' : 'Não veio nenhuma corrida de pelo menos 900 metros nem treino de força.') : dados.corridas.length ? 'O que veio já está no app.' : origem === 'texto' ? 'Li os dados, mas não achei corrida de pelo menos 1 km nem batimentos de um treino registrado aqui. Caminhada não conta.' : 'Não achei corridas nem treinos de força nesse arquivo.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
+  const r = cruzar(dados, M.S, letraPara); lido = { ...r, origem }; extra += ficaram(r.fora);
+  if (!r.corridas.length && !r.treinos.length) return folha(`<h2>${extra ? 'Busca recebida' : 'Nada novo'}</h2><p>${extra}${r.fora.length ? (r.fora.length < dados.corridas.length + (dados.forca?.length || 0) ? 'O resto do que veio já está no app.' : '') : origem === 'garmin' ? (dados.corridas.length || dados.forca.length ? 'As corridas e os treinos que vieram já estão no app.' : 'Não veio nenhuma corrida de pelo menos 900 metros nem treino de força.') : dados.corridas.length ? 'O que veio já está no app.' : origem === 'texto' ? 'Li os dados, mas não achei corrida de pelo menos 1 km nem batimentos de um treino registrado aqui. Caminhada não conta.' : 'Não achei corridas nem treinos de força nesse arquivo.'}</p><button class="bt" data-a="fechar">Fechar</button>`);
   folha(`<h2>Trazer para o app</h2>${extra ? `<p>${extra}</p>` : ''}<form data-f="trazer" class="fo">${r.corridas.length ? `<fieldset><legend>Corridas</legend>${r.corridas.map(corrida).join('')}</fieldset>` : ''}${r.treinos.length ? `<fieldset><legend>Musculação</legend>${r.treinos.map(treino).join('')}</fieldset>` : ''}<button class="bt">Trazer o que está marcado</button></form>`);
 }
 function receber(txt) {
@@ -252,7 +261,7 @@ function receberGarmin(txt) {
   chegou(g, 'garmin', [g.sinais.length && `Entraram sono e coração de ${g.sinais.length} ${g.sinais.length > 1 ? 'dias' : 'dia'}. `, g.falhas && 'A busca veio incompleta: a Garmin recusou uma parte. Tente de novo mais tarde. '].filter(Boolean).join(''));
 }
 function trazer(f) {
-  const S = M.S, cs = f.getAll('c').map(i => lido.corridas[i]), ts = f.getAll('t').map(i => lido.treinos[i]); if (!cs.length && !ts.length) return A.erroFolha('Marque pelo menos um.');
+  const S = M.S, cs = f.getAll('c').map(i => lido.corridas[i]), ts = f.getAll('t').map(i => { const t = lido.treinos[i], l = f.get(`l${i}`); return t.novo && TREINOS[l] ? { ...t, t:l } : t; }); if (!cs.length && !ts.length) return A.erroFolha('Marque pelo menos um.');
   for (const c of cs) A.guardar(S.corridas, { d:c.d, km:c.km, seg:c.seg, ini:c.ini, ...(c.fc ? { fc:c.fc, fcmax:c.fcmax } : {}) });
   for (const t of ts) { if (t.novo) { S.treinos.push({ id:t.ini, d:t.d, t:t.t, ini:t.ini, fim:t.fim, log:[], saude:1, ...(t.fc ? { fc:t.fc, fcmax:t.fcmax } : {}) }); S.treinos.sort((a, b) => a.ini-b.ini); } else Object.assign(S.treinos.find(x => x.id === t.id), { fc:t.fc, fcmax:t.fcmax }); }
   if (lido.origem !== 'garmin') S.saude = hoje(); lido = null; salvar(); fechar(); A.desenhar(); const n = cs.length+ts.length;

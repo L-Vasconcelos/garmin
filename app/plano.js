@@ -88,6 +88,8 @@ export function melhorTroca(EX, de, c, ctx) {
   for (const ms of [[O.m], PARENTE[O.m] || [], ['abd']]) { const x = candidatos(EX, de, c, { ...ctx, musculos:ms })[0]; if (x) return x.e; }
   return null;
 }
+// Último recurso para um exercício proibido: outro que a pessoa possa fazer. Treino de superiores só ganha um de perna, isolado, se não sobrar mais nada; a D e a E, nunca.
+const qualquerUm = (EX, de, c, ctx, semPerna) => { const l = candidatos(EX, de, c, { ...ctx, musculos:Object.keys(MUSCULOS) }), cima = l.find(x => !PERNA.includes(EX[x.e].m)); return (PERNA.includes(EX[de].m) ? l[0] : cima || (semPerna ? null : l.find(x => !EX[x.e].c) || l[0]))?.e; };
 const outros = (tri, j) => tri.ex.filter((_, k) => k !== j), doTreino = t => t.tri.flatMap(x => x.ex);
 function montarTreinos(EX, c) {
   const TODOS = { ...T.TREINOS, ...T.EXTRAS }, BASE = c.prog ? c.prog.T : Object.fromEntries(letrasDe(c).map(t => [t, TODOS[t]])), L = Object.keys(BASE), W = structuredClone(BASE), chave = (t, i, j) => `${t}-${i}-${j}`, extra = t => !c.prog && !!T.EXTRAS[t];
@@ -107,7 +109,7 @@ function montarTreinos(EX, c) {
   // 2. trocas feitas à mão
   for (const [k, e] of Object.entries(c.slots)) { const [t, i, j] = k.split('-'); if (W[t]?.tri[i]?.ex[j] && EX[e]) W[t].tri[i].ex[j] = e; }
   // 3. nada que force a parte poupada nem use aparelho que não existe
-  for (const t of L) W[t].tri.forEach(x => x.ex.forEach((e, j) => { if (!serve(EX[e], c)) x.ex[j] = melhorTroca(EX, e, c, { tri:outros(x, j), treino:doTreino(W[t]) }) || e; }));
+  for (const t of L) W[t].tri.forEach(x => x.ex.forEach((e, j) => { if (!serve(EX[e], c)) { const ctx = { tri:outros(x, j), treino:doTreino(W[t]) }; x.ex[j] = melhorTroca(EX, e, c, ctx) || qualquerUm(EX, e, c, ctx, extra(t)) || e; } }));
   for (const t of L) {
     const w = W[t], b = BASE[t]; w.n = nomeTreino(t); w.mudou = false;
     w.tri.forEach((x, i) => {
